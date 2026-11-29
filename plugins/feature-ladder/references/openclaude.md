@@ -3,8 +3,8 @@
 (Read when two or more cards go to an OpenRouter runner with disjoint Scopes.)
 
 When two or more cards go to an OpenRouter runner (the GLM tier, Inkling) and
-their Scopes do not overlap, run them together in one command instead of one
-`external_worker.py run` each:
+their Scopes do not overlap, you may run them at the same time instead of
+putting them in the `run_cards.py` plan (which runs cards one after another):
 ```
 python3 ${CLAUDE_PLUGIN_ROOT}/skills/orchestration-ladder/scripts/openclaude_runner.py fanout --card .feature-ladder/cards/T1.md --id T1 --rung implementer --card .feature-ladder/cards/T2.md --id T2 --rung mechanic
 ```
@@ -16,4 +16,6 @@ every packet; 1 a card failed (its packet is `partial`); 4 a card was refused
 by the budget (final); 3 OpenClaude is not installed or OpenRouter refused the
 key: run each card with its printed runner, or on its Claude rung. Background
 it as you would an external worker (the GLM 5.3 orchestrator runs it in the
-foreground). A single card keeps using its printed runner.
+foreground). A single card stays in the plan. After a fan-out, verify yourself: one
+`verify.py run` with every card's `--check`, `--scope` and `--changed` together
+(they share the checkout), and `--base` = `base_sha` from run.json.

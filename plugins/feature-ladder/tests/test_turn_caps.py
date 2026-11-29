@@ -91,6 +91,15 @@ class WorkerCap(unittest.TestCase):
         self.assertEqual(rec["returned"], 1)
         self.assertIn("turn cap", rec["packet"])
 
+    def test_a_capped_childs_last_lines_go_into_the_risks_line(self):
+        text = "\n".join(f"step {i}" for i in range(30))
+        rc, out, _ = self.run_worker(capped(text), code=1)
+        self.assertEqual(rc, 1)
+        risks = next(ln for ln in out.splitlines() if ln.startswith("Risks:"))
+        self.assertIn("step 29", risks)
+        self.assertIn("step 15", risks)
+        self.assertNotIn("step 14", risks)
+
     def test_a_capped_child_that_returned_a_packet_keeps_it(self):
         rc, out, _ = self.run_worker(capped(PACKET))
         self.assertEqual(rc, 0)

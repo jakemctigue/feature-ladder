@@ -100,7 +100,7 @@ External workers check the same budget (`external_worker.py` exit 4).
 
 ## The confidence surface (what the gates became)
 
-Read `orchestration-confidence.md` when you run or explain `confidence.py`: a number in [0, 1] and a mood; < 0.60 reshards a card once; it never blocks anything.
+Read `orchestration-confidence.md` (this and the other `orchestration-*.md` files are in `${CLAUDE_PLUGIN_ROOT}/references/`) when you run or explain `confidence.py`: a number in [0, 1] and a mood; < 0.60 reshards a card once; it never blocks anything.
 
 ## The GLM tier (OpenRouter)
 

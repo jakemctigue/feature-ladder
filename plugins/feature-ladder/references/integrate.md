@@ -4,7 +4,6 @@ Examples of two or more different coding agents: a GLM mechanic plus a Sonnet im
 different providers, a Jev card plus an Opus card.
 
 Write the combined diff,
-   needs no integrator. Write the combined diff,
    `git add -N . && git diff <run.base> > .feature-ladder/runs/<slug>/integration.diff`
    (`git add -N .` makes untracked files show up; `<run.base>` is the ORIGINAL
    feature base from run.json, not the current stack base; no `...HEAD`, so
@@ -15,6 +14,6 @@ Write the combined diff,
    Write, Bash, Glob, Grep), runs the build/type/lint/test commands it was
    given, and returns an Evidence Packet whose first line is
    `INTEGRATION: coherent` (no edits needed) or `INTEGRATION: integrated`
-   (it fixed seams). Verify.py checks it like any worker (step 5); a verify
-   failure uses the normal re-dispatch/escalation path. The spawn hook
+   (it fixed seams). Verify.py checks it like any worker (step 5); on a verify
+   failure re-dispatch once, then one band up once, then close as `partial`. The spawn hook
    allows the integrator once, after two coding agents.

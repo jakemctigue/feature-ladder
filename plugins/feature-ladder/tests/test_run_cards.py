@@ -83,6 +83,19 @@ class RunCardsTest(unittest.TestCase):
         self.assertEqual(Path(card["packet"]).read_text(encoding="utf-8"), PACKET)
         self.assertNotIn("Claims", json.dumps(out))
 
+    def test_a_later_card_is_verified_with_the_earlier_cards_scope_and_files(self):
+        # Card 1's work is still in the checkout when card 2 is verified: without its
+        # scope and claimed files, verify.py would call them outside scope.
+        fake = Fake(external_worker=[(0, PACKET, ""), (0, "TASK T2 - done\nChanged: docs/b.md\nChecks run: x\n", "")],
+                    verify=[(0, "ok", "")])
+        code, out = self.run_plan(self.plan([{"id": "T1"}, {"id": "T2", "scope": ["docs/"]}]), fake)
+        self.assertEqual((code, out["accepted"]), (0, 2))
+        first, second = fake.of("verify")
+        pairs = lambda v, flag: [v[i + 1] for i, a in enumerate(v) if a == flag]  # noqa: E731
+        self.assertEqual(pairs(first, "--scope"), ["src/"])
+        self.assertEqual(pairs(second, "--scope"), ["docs/", "src/"])
+        self.assertEqual(pairs(second, "--changed"), ["docs/b.md", "src/a.py", "tests/test_a.py"])
+
     def test_accepted_on_redispatch(self):
         fake = Fake(external_worker=[(0, PACKET, "")],
                     verify=[(1, "x\n" * 3 + "FAILED test_boom\n", ""), (0, "ok", "")])
@@ -129,6 +142,31 @@ class RunCardsTest(unittest.TestCase):
         self.assertEqual([c["status"] for c in out["cards"]], ["accepted", "not_run", "not_run"])
         self.assertEqual(out["not_run"], 2)
         self.assertEqual(len(fake.of("external_worker")), 2)
+
+    def test_verify_usage_error_is_not_retried(self):
+        fake = Fake(external_worker=[(0, PACKET, "")], verify=[(3, "usage: verify.py run ...\n", "")])
+        code, out = self.run_plan(self.plan([{"id": "T1"}]), fake)
+        self.assertEqual(code, 1)
+        card = out["cards"][0]
+        self.assertEqual((card["status"], card["attempts"]), ("failed", 1))
+        self.assertIn("usage: verify.py", card["failure"])
+        self.assertEqual(len(fake.of("external_worker")), 1)
+
+    def test_card_without_checks_is_rejected_before_any_worker_runs(self):
+        for checks in ([], None):
+            fake = Fake(external_worker=[(0, PACKET, "")], verify=[(0, "ok", "")])
+            plan = self.plan([{"id": "T1", "checks": checks}])
+            if checks is None:
+                data = json.loads(plan.read_text(encoding="utf-8"))
+                del data["cards"][0]["checks"]
+                plan.write_text(json.dumps(data), encoding="utf-8")
+            err = io.StringIO()
+            with mock.patch.object(run_cards, "_call", fake), contextlib.redirect_stderr(err), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code = run_cards.main(["run", "--plan", str(plan), "--cwd", str(self.root)])
+            self.assertEqual(code, 2)
+            self.assertIn("card T1: no checks", err.getvalue())
+            self.assertEqual(fake.calls, [])
 
     def test_changed_parser(self):
         p = run_cards.changed_files

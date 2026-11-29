@@ -17,7 +17,7 @@ Usage
   python3 select_skills.py --mcp-out PATH '<task json>'
                                                     also pick the task's MCP servers (mcp_rules, at most
                                                     max_mcp, only servers configured in .mcp.json or
-                                                    ~/.claude.json); write {"mcpServers": {...}} to PATH
+                                                    ~/.claude.json); write {"servers": [names]} to PATH
                                                     and print the server names, never their config
   python3 select_skills.py --list                   every resolvable skill + rule problems
   python3 select_skills.py --scan [--out PATH] [--check]
@@ -137,10 +137,17 @@ def load_mcp_rules():
         if not isinstance(data, dict):
             continue
         if "max_mcp" in data:
-            max_mcp = int(data["max_mcp"])
-        for rid in data.get("disable", []):
+            try:
+                max_mcp = int(data["max_mcp"])
+            except (TypeError, ValueError):
+                pass    # not a number: keep the earlier value (the default is 0)
+        disable = data.get("disable", [])
+        for rid in disable if isinstance(disable, list) else []:
             rules = [r for r in rules if r.get("id") != rid]
-        for r in data.get("mcp_rules", []):
+        found = data.get("mcp_rules", [])
+        for r in found if isinstance(found, list) else []:
+            if not isinstance(r, dict):
+                continue
             idx = next((i for i, x in enumerate(rules) if x.get("id") and x.get("id") == r.get("id")), None)
             if idx is None:
                 rules.append(r)
@@ -294,7 +301,7 @@ def inventory_entries():
             for plugin in plugins:
                 put(n if ":" in n else f"{plugin}:{n}", f, f"plugin:{plugin}")
 
-    plugin_skills(PLUGIN_ROOT, PLUGIN_NAME)
+    plugin_skills(PLUGIN_ROOT, PLUGIN_NAME, "feature-ladder")   # feature-ladder: the legacy prefix
     ip = home / "plugins" / "installed_plugins.json"
     if ip.is_file():
         try:
@@ -629,16 +636,16 @@ def configured_mcp(cwd):
 
 
 def write_mcp(mcp, configured, out):
-    """Write {"mcpServers": ...} for the chosen servers to `out` and return the
-    stdout block. Only server names are printed: a config can hold API keys."""
+    """Write {"servers": [names]} for the chosen servers to `out` and return the
+    stdout block. Only names are written or printed: a server config can hold API
+    keys, so the worker resolves the configs itself at launch."""
     out = Path(out).expanduser()
     out.parent.mkdir(parents=True, exist_ok=True)
     names = [s["server"] for s in mcp["servers"]]
-    out.write_text(json.dumps({"mcpServers": {n: configured[n] for n in names}}, indent=2) + "\n",
-                   encoding="utf-8")
+    out.write_text(json.dumps({"servers": names}, indent=2) + "\n", encoding="utf-8")
     _ignore_in_feature_ladder(out)
     text = "## MCP servers for this task\n"
-    text += (f"{', '.join(names)} (config: {out.resolve()})\n" if names
+    text += (f"{', '.join(names)} (names: {out.resolve()})\n" if names
              else "None. Work without MCP tools.\n")
     if mcp["unconfigured"]:
         text += f"Not configured on this machine: {', '.join(u['server'] for u in mcp['unconfigured'])}\n"

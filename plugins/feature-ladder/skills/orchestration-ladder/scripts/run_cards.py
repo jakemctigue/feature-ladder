@@ -129,6 +129,8 @@ def load_plan(path):
         for key in ("checks", "scope"):
             if not isinstance(c.get(key, []), list):
                 raise ValueError(f"card {c['id']}: '{key}' must be a list")
+        if not c.get("checks"):
+            raise ValueError(f"card {c['id']}: no checks")
     return plan
 
 
@@ -151,13 +153,18 @@ def worker_cmd(card, runner, card_file):
     return cmd
 
 
-def verify_cmd(card, base, claimed):
+def verify_cmd(card, base, claimed, earlier=None):
+    """`earlier` is what the cards before this one in the same plan were allowed
+    to touch and said they changed. Their work is still in the checkout, so
+    verify.py must count it as in scope and claimed, or every later card would
+    fail on files it never touched."""
+    earlier = earlier or {"scope": [], "changed": []}
     cmd = [sys.executable, str(HERE / "verify.py"), "run", "--id", str(card["id"])]
     for c in card.get("checks") or []:
         cmd += ["--check", c]
-    for s in card.get("scope") or []:
+    for s in list(dict.fromkeys(list(card.get("scope") or []) + earlier["scope"])):
         cmd += ["--scope", s]
-    for f in claimed:
+    for f in list(dict.fromkeys(list(claimed) + earlier["changed"])):
         cmd += ["--changed", f]
     if base:
         cmd += ["--base", str(base)]
@@ -181,7 +188,7 @@ def write_retry(card_path, failure):
     return retry
 
 
-def run_card(card, base, cwd, timeout, packets):
+def run_card(card, base, cwd, timeout, packets, earlier=None):
     res = {"id": str(card["id"]), "status": "failed", "attempts": 0, "runner_used": card["runner"],
            "fell_back": False, "packet": None, "evidence": None, "failure": None}
     original = Path(card["card_file"])
@@ -205,12 +212,18 @@ def run_card(card, base, cwd, timeout, packets):
         packet.write_text(out, encoding="utf-8")
         res["packet"] = str(packet)
         if code == 0:
-            vcode, vout, verr = _call(verify_cmd(card, base, changed_files(out)), cwd, timeout)
+            claimed = changed_files(out)
+            if earlier is not None:  # the next card's verify sees this card's files too
+                earlier["changed"] += [f for f in claimed if f not in earlier["changed"]]
+            vcode, vout, verr = _call(verify_cmd(card, base, claimed, earlier), cwd, timeout)
             res["evidence"] = evidence_in(vout) or res["evidence"]
             if vcode == 0:
                 res.update(status="accepted", failure=None)
                 return res
             failing = vout if vout.strip() else verr
+            if vcode not in (1, 2):  # a usage error or crash: another attempt cannot fix it
+                res["failure"] = tail(failing, FAILURE_LINES)
+                return res
         else:
             failing = f"worker exit {code}\n{err.strip()}\n{out.strip()}"
         res["failure"] = tail(failing, FAILURE_LINES)
@@ -235,13 +248,15 @@ def run(args):
         return 2
     packets = ladder_state.state_dir(ladder_state.state_root(cwd)) / "packets"
     results, stopped = [], False
+    earlier = {"scope": [], "changed": []}  # what the cards already run may have left in the checkout
     for card in plan["cards"]:
         if stopped:
             results.append({"id": str(card["id"]), "status": "not_run", "attempts": 0,
                             "runner_used": card["runner"], "fell_back": False, "packet": None,
                             "evidence": None, "failure": None})
             continue
-        r = run_card(card, plan.get("base"), cwd, timeout, packets)
+        r = run_card(card, plan.get("base"), cwd, timeout, packets, earlier)
+        earlier["scope"] += [s for s in card.get("scope") or [] if s not in earlier["scope"]]
         stopped = r["status"] == "not_run"
         results.append(r)
     count = lambda s: sum(1 for r in results if r["status"] == s)  # noqa: E731

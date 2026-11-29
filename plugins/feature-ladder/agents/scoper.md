@@ -10,6 +10,7 @@ tools:
   - Glob
   - Grep
   - Bash
+  - mcp__plugin_model-router_hindsight__recall
 maxTurns: 30
 ---
 

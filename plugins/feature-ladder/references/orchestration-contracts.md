@@ -45,8 +45,8 @@ Memory candidates: ...
 Retained: deferred - <n> candidates
 ```
 The integrator resolves seams itself with its coding tools and returns an
-Evidence Packet; verify.py checks it like any worker, and a verify failure
-uses the normal re-dispatch/escalation path.
+Evidence Packet; verify.py checks it like any worker, and on a verify failure
+it is re-dispatched once, then goes one band up once, then closes as `partial`.
 
 ### Design Doc (domain expert -> coordinator, hard flag only)
 `DESIGN.md`: Problem, Constraints, Options (>= 2), Chosen approach,

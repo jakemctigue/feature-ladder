@@ -108,6 +108,27 @@ class GoTest(unittest.TestCase):
         self.assertEqual(pc["checks"], [])
         self.assertEqual(pc["scope"], ["src/upload_client.py"])
 
+    def test_paths_stop_at_the_next_flag(self):
+        code, out, _ = self.go(REQUEST, "--paths", "src/upload_client.py", "tests/test_upload_client.py",
+                               "--fields", self.fields_json())
+        self.assertEqual(code, 0, out)
+        obj = json.loads(out)
+        self.assertTrue(obj["fast"])
+        self.assertEqual(obj["plan_card"]["scope"], ["src/upload_client.py", "tests/test_upload_client.py"])
+
+    def test_the_selector_runs_in_the_repo_that_go_resolved(self):
+        calls, real = [], subprocess.run
+
+        def spy(cmd, *a, **kw):
+            if any("select_skills.py" in str(c) for c in cmd[:3]):
+                calls.append(kw.get("cwd"))
+            return real(cmd, *a, **kw)
+
+        with mock.patch.object(intake.subprocess, "run", side_effect=spy):
+            code, out, _ = self.go(REQUEST, "--fields", self.fields_json())
+        self.assertEqual(code, 0, out)
+        self.assertEqual([str(self.root)], calls)
+
     def test_low_confidence_field_asks(self):
         # ambiguity keeps the scan's low confidence, and ambiguity >= 2 changes
         # the route (design step + rung), so go cannot go fast

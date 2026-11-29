@@ -405,9 +405,11 @@ def dispatch(args):
     if any(s in fm.get("skills", []) for s in ("model-router:worker-contract", "feature-ladder:worker-contract")) or agent != "integrator":
         role += "\n\n" + ew.contract_text()
     system_file = _write_temp(with_plugin_root(role), f"fl-{agent}-")
+    mcp_file, mcp_tools = ew.mcp_launch(card_path, cwd)
     cmd = [exe, "-p", "--model", model, "--effort", effort, "--output-format", "json", "--max-turns", str(max_turns),
-           "--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed),
-           "--disallowedTools", ",".join(disallowed), "--append-system-prompt-file", system_file]
+           "--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed) + mcp_tools,
+           "--disallowedTools", ",".join(disallowed), "--strict-mcp-config", "--mcp-config", mcp_file,
+           "--disable-slash-commands", "--append-system-prompt-file", system_file]
     root = ew.repo_root(cwd)
     # A Claude rung reads the same filtered Hindsight recall as an OpenRouter card:
     # a Task Card without a Memory: line gets one (the integrator's prompt is not a card).
@@ -423,6 +425,7 @@ def dispatch(args):
             child_exit, stdout, stderr = 127, "", f"could not start {exe}: {e}"
     finally:
         _unlink(system_file)
+        _unlink(mcp_file)
     secs = round(time.time() - t0)
     result = ew.parse_result(stdout) if (stdout or "").strip() else {}
     said = ew.unfence(str(result.get("result") or ""))

@@ -90,11 +90,11 @@ With `--from-brainstorm`, go straight to 6.
    if it names no sheet, say "No concluded brainstorm here: run
    `/model-router:feature <the app> --brainstorm` first" and stop). Relay
    any `warning`. While `feature` is not null:
-   - run steps 1 to 5 below for `feature.request` exactly as for a single
+   - run steps 1 to 5 of `commands/feature.md` for `feature.request` exactly as for a single
      feature, in `--auto` mode (nothing is asked again; the session answers
      are already stored), adding `"brainstorm": <feature.brainstorm>` to the
-     answers file in step 3 and `App context: <feature.brainstorm.context>`
-     to the scout's prompt in step 1;
+     answers file in its step 3 and `App context: <feature.brainstorm.context>`
+     to the scout's prompt in its step 1;
    - then `B done <feature.id> --status <done | partial>` from the
      coordinator's report;
    - stop after this one when `build` is `first` or `--no-merge` was given

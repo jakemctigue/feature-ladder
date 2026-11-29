@@ -1123,7 +1123,7 @@ def route_card(task, no_bs=False, root=None):
     return r
 
 
-def select_card_skills(task, route, tid, root):
+def select_card_skills(task, route, tid, root, cwd=None):
     """Run the skill selector for one routed task and return the
     "## Skills for this task" block (the selector also writes the skill text
     to <root>/.feature-ladder/cards/<tid>-skills.md for the worker to read)."""
@@ -1135,7 +1135,8 @@ def select_card_skills(task, route, tid, root):
     out.parent.mkdir(parents=True, exist_ok=True)
     res = subprocess.run([sys.executable, str(selector), "--inject", "--out", str(out),
                           "--mcp-out", str(out.with_name(f"{tid}-mcp.json")), json.dumps(sel)],
-                         capture_output=True, text=True, encoding="utf-8", errors="replace")
+                         capture_output=True, text=True, encoding="utf-8", errors="replace",
+                         cwd=str(cwd) if cwd else None)  # the repo whose .mcp.json and rules apply
     return res.stdout if res.returncode == 0 else \
         "## Skills for this task\nNone selected (selector error: " + res.stderr.strip()[-200:] + ")\n"
 
@@ -1197,7 +1198,7 @@ def main(argv):
             r = route_card(task, no_bs, root)
             print(json.dumps(r, indent=2))
             print()
-            sys.stdout.write(select_card_skills(task, r, tid, root))
+            sys.stdout.write(select_card_skills(task, r, tid, root, repo_root(os.getcwd())[0]))
             return 0
         if cmd == "go":
             # One call from request to card when nothing needs asking: scan,
@@ -1209,9 +1210,10 @@ def main(argv):
             rest = [a for a in rest if a != "--app"]
             no_bs = "--no-bs" in rest
             rest = [a for a in rest if a != "--no-bs"]
-            if "--paths" in rest:  # everything after --paths is a path; the request text comes first
+            if "--paths" in rest:  # the paths run to the next --flag (or the end); the request text comes first
                 i = rest.index("--paths")
-                paths, rest = rest[i + 1:], rest[:i]
+                j = next((k for k in range(i + 1, len(rest)) if rest[k].startswith("--")), len(rest))
+                paths, rest = rest[i + 1:j], rest[:i] + rest[j:]
             else:
                 paths = []
             given = json.loads(opt("--fields") or "{}")
@@ -1265,7 +1267,7 @@ def main(argv):
             task = dict(final, id=tid, kind=final.get("kind", "code"), paths=paths,
                         text=result.get("request") or text)
             r = route_card(task, no_bs, root)
-            block = select_card_skills(task, r, tid, root)
+            block = select_card_skills(task, r, tid, root, prop["repo_root"])
             conf = None
             ccode, ctext = _run([sys.executable,
                                  str(Path(__file__).resolve().parents[2] / "orchestration-ladder" / "scripts" / "confidence.py"),

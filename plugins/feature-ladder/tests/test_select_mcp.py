@@ -11,9 +11,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 PLUGIN = Path(__file__).resolve().parents[1]
 SCRIPT = PLUGIN / "skills" / "skill-selector" / "scripts" / "select_skills.py"
+sys.path.insert(0, str(SCRIPT.parent))
+
+import select_skills  # noqa: E402
 SECRET = "sk-secret-value-123"
 
 
@@ -59,9 +63,10 @@ class SelectMcp(unittest.TestCase):
             out = root / ".feature-ladder" / "cards" / "T1-mcp.json"
             code, stdout, stderr = run(root, "--mcp-out", str(out), task("upgrade the framework"))
             self.assertEqual(code, 0, stderr)
-            self.assertEqual(json.loads(out.read_text(encoding="utf-8")), {"mcpServers": {"context7": CTX7}})
+            self.assertEqual(json.loads(out.read_text(encoding="utf-8")), {"servers": ["context7"]})
+            self.assertNotIn(SECRET, out.read_text(encoding="utf-8"))  # names only: never a config
             self.assertIn("## MCP servers for this task", stdout)
-            self.assertIn("context7 (config:", stdout)
+            self.assertIn("context7 (names:", stdout)
             self.assertNotIn(SECRET, stdout + stderr)
             self.assertNotIn("Not configured", stdout)
             self.assertIn("cards/", (root / ".feature-ladder" / ".gitignore").read_text(encoding="utf-8"))
@@ -72,7 +77,7 @@ class SelectMcp(unittest.TestCase):
             out = root / "mcp.json"
             code, stdout, _ = run(root, "--mcp-out", str(out), task("rename a local variable"))
             self.assertEqual(code, 0)
-            self.assertEqual(json.loads(out.read_text(encoding="utf-8")), {"mcpServers": {}})
+            self.assertEqual(json.loads(out.read_text(encoding="utf-8")), {"servers": []})
             self.assertIn("None. Work without MCP tools.", stdout)
 
     def test_unconfigured_server_is_reported_not_written(self):
@@ -81,7 +86,7 @@ class SelectMcp(unittest.TestCase):
             out = root / "mcp.json"
             code, stdout, _ = run(root, "--mcp-out", str(out), task("fix the page", paths=["a.tsx"]))
             self.assertEqual(code, 0)
-            self.assertEqual(json.loads(out.read_text(encoding="utf-8")), {"mcpServers": {}})
+            self.assertEqual(json.loads(out.read_text(encoding="utf-8")), {"servers": []})
             self.assertIn("None. Work without MCP tools.", stdout)
             self.assertIn("Not configured on this machine: playwright", stdout)
             code, stdout, _ = run(root, task("fix the page", paths=["a.tsx"]))
@@ -108,9 +113,35 @@ class SelectMcp(unittest.TestCase):
             out = root / "mcp.json"
             code, _, stderr = run(root, "--mcp-out", str(out), task("add an sdk", paths=["a.html"]))
             self.assertEqual(code, 0, stderr)
-            servers = json.loads(out.read_text(encoding="utf-8"))["mcpServers"]
-            self.assertEqual(servers["context7"], {"command": "project"})
-            self.assertEqual(servers["playwright"], {"command": "pw"})
+            self.assertEqual(json.loads(out.read_text(encoding="utf-8")), {"servers": ["context7", "playwright"]})
+            # the project's .mcp.json wins when a name is resolved
+            home = str(root.parent / "home")
+            with mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):
+                configured = select_skills.configured_mcp(root)
+            self.assertEqual(configured["context7"], {"command": "project"})
+            self.assertEqual(configured["playwright"], {"command": "pw"})
+
+    def test_malformed_mcp_rules_and_max_mcp_do_not_stop_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp, mcp_rules=["x", 3, {"id": "ok", "server": "s1", "when": {"keywords": ["go"]}}],
+                             max_mcp="two", project_mcp={"s1": {"command": "a"}})
+            code, stdout, stderr = run(root, task("go"))
+            self.assertEqual(code, 0, stderr)
+            self.assertIn("skills", json.loads(stdout))
+            (root / ".feature-ladder" / "skill-rules.json").write_text(
+                json.dumps({"mcp_rules": ["x"], "max_mcp": "two", "disable": "nope"}), encoding="utf-8")
+            code, stdout, stderr = run(root, task("go"))
+            self.assertEqual(code, 0, stderr)
+            self.assertEqual(json.loads(stdout)["mcp"]["servers"], [])
+
+    def test_legacy_prefix_skill_names_still_resolve(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp)
+            home = str(root.parent / "home")
+            with mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):
+                names = {n for n, _, _ in select_skills.inventory_entries()}
+            self.assertIn("model-router:worker-contract", names)
+            self.assertIn("feature-ladder:worker-contract", names)
 
     def test_malformed_config_files_count_as_empty(self):
         with tempfile.TemporaryDirectory() as tmp:

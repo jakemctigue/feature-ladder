@@ -57,7 +57,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "mcp__plugin_model-router_hindsight__retain",
+        "matcher": "mcp__plugin_(model-router|feature-ladder)_hindsight__retain",
         "hooks": [
           {
             "type": "command",

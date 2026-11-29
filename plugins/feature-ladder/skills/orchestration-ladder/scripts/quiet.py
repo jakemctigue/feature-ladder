@@ -18,6 +18,11 @@ import argparse
 import subprocess
 import sys
 import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import ladder_state  # noqa: E402
 
 DEFAULT_LINES = 40
 DEFAULT_TIMEOUT = 1800
@@ -46,6 +51,31 @@ def run(argv):
     else:
         shell, cmd = False, command
     start = time.monotonic()
+    bash = ladder_state.find_bash() if shell else None
+    if bash:
+        # As verify.py runs a check: Git Bash syntax on Windows, and a timeout kills the
+        # whole process tree (a grandchild cannot hold the output pipes open).
+        try:
+            code, out, err = ladder_state.run_tree([bash, "-c", cmd], timeout=args.timeout)
+        except OSError as e:
+            code, out, err = 127, str(e), ""
+        seconds = time.monotonic() - start
+        out = out + err
+        shown = " ".join(command)
+        if code is None:
+            print(f"FAILED: timeout after {args.timeout:g}s {shown}")
+            tail = _tail(out, args.lines)
+            if tail:
+                print(tail)
+            return 124
+        if code == 0:
+            print(f"ok: exit 0 ({seconds:.1f}s) {shown}")
+            return 0
+        print(f"FAILED: exit {code} ({seconds:.1f}s) {shown}")
+        tail = _tail(out, args.lines)
+        if tail:
+            print(tail)
+        return code
     try:
         proc = subprocess.run(
             cmd, shell=shell, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

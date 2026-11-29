@@ -5,6 +5,7 @@ Run from the repo root:  python3 -m unittest discover -s plugins/feature-ladder/
 import contextlib
 import io
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -66,6 +67,18 @@ class TestQuiet(unittest.TestCase):
         self.assertEqual(code, 124)
         lines = out.splitlines()
         self.assertTrue(lines[0].startswith("FAILED: timeout after 0.3s"))
+
+    def test_string_command_timeout_kills_grandchild(self):
+        # One string runs like a verify.py check; a child that outlives the timeout
+        # must not keep the output pipes open and hang quiet.
+        py = PY.replace("\\", "/")
+        cmd = (f"\"{py}\" -c \"import subprocess, sys, time; "
+               "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)']); time.sleep(30)\"")
+        t0 = time.monotonic()
+        code, out = run_quiet(["--timeout", "1", "--", cmd])
+        self.assertEqual(code, 124)
+        self.assertLess(time.monotonic() - t0, 15)
+        self.assertTrue(out.splitlines()[0].startswith("FAILED: timeout after 1s"))
 
     def test_missing_separator_returns_2(self):
         code, out = run_quiet(["--lines", "5"])

@@ -1,4 +1,5 @@
-"""Every plugin agent lists the built-in tools it may use and no MCP tools.
+"""Every plugin agent lists the built-in tools it may use and no MCP tools, except
+the one Hindsight recall that scoper and coordinator make on recall.py's mcp_fallback.
 
 An agent file cannot vary its tools per card, so each role gets a fixed
 `tools:` allowlist. A `disallowedTools` denylist would let the agent inherit
@@ -13,6 +14,7 @@ from pathlib import Path
 PLUGIN = Path(__file__).resolve().parents[1]
 AGENTS = sorted(PLUGIN.glob("agents/*.md"))
 READ_ONLY = ("scoper", "evidence-collector", "codex-reviewer", "second-opinion")
+RECALL = "mcp__plugin_model-router_hindsight__recall"
 KEY = re.compile(r"^([A-Za-z0-9_-]+):[ \t]*(.*)$")
 
 
@@ -45,12 +47,20 @@ class AgentToolsTests(unittest.TestCase):
                 self.assertTrue(lists["tools"], "tools list is empty")
                 self.assertNotIn("disallowedTools", keys)
 
-    def test_no_mcp_tools_and_no_skill_except_integrator(self):
+    def test_the_only_mcp_tool_is_hindsight_recall_for_scoper_and_coordinator(self):
+        # recall.py prints `mcp_fallback` and those two agents then make one Hindsight recall.
+        for path in AGENTS:
+            _, lists = frontmatter_lists(path)
+            tools = lists.get("tools", [])
+            allowed = [RECALL] if path.stem in ("scoper", "coordinator") else []
+            with self.subTest(agent=path.name):
+                self.assertEqual(allowed, [t for t in tools if t.startswith("mcp__")])
+
+    def test_no_skill_except_integrator(self):
         for path in AGENTS:
             _, lists = frontmatter_lists(path)
             tools = lists.get("tools", [])
             with self.subTest(agent=path.name):
-                self.assertFalse([t for t in tools if t.startswith("mcp__")])
                 if path.stem != "integrator":
                     self.assertNotIn("Skill", tools)
 

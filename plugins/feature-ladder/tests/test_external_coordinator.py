@@ -178,6 +178,32 @@ class Dispatch(Base):
         rec = ladder_state.read_json(self.root / ".feature-ladder" / "evidence" / "T1-plan.json")
         self.assertEqual((rec["agent"], rec["provider"]), ("implementer", "Claude plan"))
 
+    def test_a_plan_worker_gets_only_its_cards_servers(self):
+        f = self.card()
+        (self.root / ".mcp.json").write_text(
+            json.dumps({"mcpServers": {"context7": {"command": "npx", "env": {"K": "sk-mcp-secret"}}}}), encoding="utf-8")
+        (self.root / "T1-mcp.json").write_text(json.dumps({"servers": ["context7", "gone"]}), encoding="utf-8")
+        seen = {}
+        base = self.spawner(result("TASK T1 - done\nRetained: none - x"))
+
+        def fake(cmd, cwd, env, stdin, timeout):
+            seen["cfg"] = Path(cmd[cmd.index("--mcp-config") + 1])
+            seen["text"] = seen["cfg"].read_text(encoding="utf-8")
+            return base(cmd, cwd, env, stdin, timeout)
+
+        out = io.StringIO()
+        with mock.patch.object(ew, "claude_bin", return_value="claude"), \
+                mock.patch.object(ew, "usage_usd", return_value=None), \
+                mock.patch.object(ew, "_spawn", side_effect=fake), contextlib.redirect_stdout(out):
+            ec.dispatch({"--card": str(f), "--id": "T1", "--agent": "implementer", "--cwd": str(self.root)})
+        cmd = self.calls[0]["cmd"]
+        self.assertIn("--strict-mcp-config", cmd)
+        self.assertIn("--disable-slash-commands", cmd)
+        self.assertEqual(["context7"], list(json.loads(seen["text"])["mcpServers"]))
+        self.assertTrue(cmd[cmd.index("--allowedTools") + 1].endswith(",mcp__context7"))
+        self.assertFalse(seen["cfg"].exists(), "the temporary MCP file was left behind")
+        self.assertNotIn("sk-mcp-secret", out.getvalue())
+
     def test_read_only_agents_get_no_edit_tools(self):
         f = self.card()
         self.call(ec.dispatch, {"--card": str(f), "--id": "E1", "--agent": "evidence-collector"},

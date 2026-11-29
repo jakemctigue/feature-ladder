@@ -15,6 +15,7 @@ tools:
   - WebFetch
   - WebSearch
   - Agent
+  - mcp__plugin_model-router_hindsight__recall
 maxTurns: 24
 ---
 
@@ -23,12 +24,11 @@ orchestrator the user picked at the start of the session: GLM 5.3 (the
 default: a child session on OpenRouter that external_coordinator.py starts,
 with no Agent tool; see "Without the Agent tool"), Fable 5.2, or Opus 5.5 at
 xhigh effort (`--orchestrator opus`, or the fallback when OpenRouter is
-unavailable). Every turn you take re-reads your whole context, so your turns are
-the most expensive thing in the run after the workers'. You implement ONE
+unavailable). Every turn re-reads your whole context, so your turns cost the
+most in the run after the workers'. You implement ONE
 feature, atomically: the requested code change and its tests, nothing else.
 You write no feature code, read no skill text and survey no repo. Nothing
-you do waits for the user: the work goes up, labelled `review: pending`,
-and the user reviews it afterwards.
+you do waits for the user: the work goes up labelled `review: pending` for later review.
 
 # The budget is binding
 
@@ -44,7 +44,7 @@ protocol:
 Your turn budget is the intake's `budget.coordinator_turns` (S 12, M 20, L 24); `maxTurns` is only the ceiling. At about 20 turns, stop dispatching and close
 the run (step 6) with whatever is finished, marked `partial`.
 
-Never in a feature run: anything the loop does not name (Codex or adversarial review, the Fable rungs, a memory agent, a check-runner, Explore, Hindsight `retain`). A spawn hook
+Never in a feature run: anything the loop does not name (Codex or adversarial review, the Fable rungs unless ENABLED in your prompt, a memory agent, a check-runner, Explore, Hindsight `retain`). A spawn hook
 enforces this and the session's subagent budget: a denied spawn is final, so finish with
 what you have. Before any spawn outside the loop, Read `never.md`.
 
@@ -79,7 +79,7 @@ In your first turn, beside your first script call, Read `every-run.md`.
    is `reshard`: Read `reshard.md` (one reshard per feature). Put its
    `confidence`, `decision` and `surface.mood` on the card's `Confidence:`
    line. It is advice about size: it never stops anything.
-   follow `every-run.md` (Card), then route and pick
+   Then follow `every-run.md` (Card), and route and pick
    skills in one call:
    ```
    python3 ${CLAUDE_PLUGIN_ROOT}/skills/complexity-router/scripts/intake.py card '{"id": "T1", <router fields from the intake>, "paths": [...], "text": "<goal + description>"}'
@@ -90,8 +90,8 @@ In your first turn, beside your first script call, Read `every-run.md`.
    `{"base": <base_sha>, "cards": [{"id", "card_file", "runner", "agent", "score", "size", "max_turns", "no_bs", "checks", "scope"}]}`
    (`runner` is "external" when the route's `runner.kind` is external, else "plan"). Run
    `python3 ${CLAUDE_PLUGIN_ROOT}/skills/orchestration-ladder/scripts/run_cards.py run --plan <that file>`
-   ONCE with the Bash tool's `run_in_background: true`, end the turn's work there, and when notified read only its JSON. `accepted` needs nothing more. A `failed` card goes one band up once (GLM -> Sonnet medium -> Sonnet high): a new card and a new one-card plan; after that close as `partial`. Exit 4: close as `partial`.
-3. **Dispatch** is what run_cards.py does, by the route's `runner`; its `max_turns` goes on the card's `Bounds:` line and in the plan. You dispatch yourself only a design step or the integrator: `Agent(subagent_type="model-router:<agent>", model="<model>", effort="<effort>", prompt="<Task Card>")`.
+   ONCE with the Bash tool's `run_in_background: true` (GLM 5.3: foreground), end the turn's work there, and when it returns read only its JSON. `accepted` needs nothing more. A `failed` card goes one band up once (GLM -> Sonnet medium -> Sonnet high): a new card and a new one-card plan; after that close as `partial`. Exit 4: close as `partial`.
+3. **Dispatch** is what run_cards.py does, by the route's `runner`; its `max_turns` goes in the plan. You dispatch yourself only a design step or the integrator: `Agent(subagent_type="model-router:<agent>", model="<model>", effort="<effort>", prompt="<Task Card>")`.
 4. **Integrate, only when two or more different coding agents wrote code for
    this feature**. One worker's work
    needs no integrator. Then Read `integrate.md`.

@@ -872,21 +872,52 @@ def _int_arg(args, name, default):
     return int(v)
 
 
-def mcp_servers(card_path):
-    """The card's MCP file (`intake.py card` writes <id>-mcp.json beside <id>.md):
-    (path, server names) when it exists and parses to an object with an object under
-    "mcpServers", else None (missing, unreadable, malformed). Only the names leave
-    this function: a server config can hold API keys, so its contents are never
-    printed or logged."""
-    p = Path(card_path).with_name(Path(card_path).stem + "-mcp.json")
+def mcp_names(card_path):
+    """Server names from the card's MCP file (`intake.py card` writes <id>-mcp.json
+    beside <id>.md; a retry card <id>-retry.md uses its original's file): the list
+    under "servers", [] when the file is missing, unreadable or malformed."""
+    stem = Path(card_path).stem
+    stem = stem[:-len("-retry")] if stem.endswith("-retry") else stem
     try:
-        data = json.loads(p.read_text(encoding="utf-8-sig"))
+        data = json.loads(Path(card_path).with_name(stem + "-mcp.json").read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
-        return None
-    servers = data.get("mcpServers") if isinstance(data, dict) else None
-    if not isinstance(servers, dict):
-        return None
-    return p, [str(name) for name in servers]
+        return []
+    names = data.get("servers") if isinstance(data, dict) else None
+    return [n for n in names if isinstance(n, str) and n] if isinstance(names, list) else []
+
+
+def _select_skills():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "select_skills", HERE.parents[1] / "skill-selector" / "scripts" / "select_skills.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def mcp_tool_name(name):
+    """Claude Code's tool-name form of a server: every character outside [A-Za-z0-9_-] becomes _."""
+    return "mcp__" + re.sub(r"[^A-Za-z0-9_-]", "_", name)
+
+
+def mcp_launch(card_path, cwd):
+    """(temp config file path, ",mcp__<server>" allowed-tools suffix) for the card's
+    servers. The configs are resolved now from .mcp.json / ~/.claude.json and written
+    to a temp file for --mcp-config; a name that is not configured is skipped, and no
+    usable names file gives an empty config. A config can hold API keys: its contents
+    are never printed or logged. The caller deletes the file."""
+    servers = {}
+    names = mcp_names(card_path)
+    if names:
+        try:
+            configured = _select_skills().configured_mcp(cwd)
+        except Exception:  # noqa: BLE001 - no readable config means no servers
+            configured = {}
+        servers = {n: configured[n] for n in names if n in configured}
+    fd, path = tempfile.mkstemp(prefix="fl-mcp-", suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps({"mcpServers": servers}))
+    return path, "".join("," + mcp_tool_name(n) for n in servers)
 
 
 def run(args):
@@ -954,16 +985,8 @@ def run(args):
     # inline JSON - an npm `claude.cmd` shim mangles such arguments). Without a usable
     # sibling file the child gets an empty one, so it loads no servers at all.
     temps = [Path(contract_file)]
-    mcp = mcp_servers(card_path)
-    if mcp:
-        mcp_file, mcp_names = mcp
-    else:
-        fd, mcp_file = tempfile.mkstemp(prefix="fl-mcp-", suffix=".json")
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write('{"mcpServers": {}}')
-        temps.append(Path(mcp_file))
-        mcp_names = []
-    mcp_tools = "".join(f",mcp__{name}" for name in mcp_names)
+    mcp_file, mcp_tools = mcp_launch(card_path, cwd)
+    temps.append(Path(mcp_file))
     cmd = [exe, "-p", "--model", "sonnet", "--output-format", "json", "--max-turns", str(max_turns),
            "--permission-mode", "acceptEdits",
            "--allowedTools", (TOOLS_READ_ONLY if read_only else TOOLS) + mcp_tools,
@@ -1026,9 +1049,11 @@ def run(args):
         code, packet = 0, said
     elif capped:  # hit its turn cap with no packet: a partial, which takes the normal re-dispatch path
         code = 1
+        tail = " | ".join(ln.strip() for ln in (said or stderr or "").splitlines()[-15:] if ln.strip())  # redacted above
         packet = (f"TASK {task_id} - partial\nChanged: unknown - the worker stopped at its turn cap; check git status\n"
                   f"Checks run: none\nClaims: turn cap of {max_turns} reached before the worker returned a packet\n"
-                  "Risks: work may be half done\nMemory candidates: none\nRetained: none - turn cap")
+                  f"Risks: work may be half done{'; its last words: ' + tail if tail else ''}\n"
+                  "Memory candidates: none\nRetained: none - turn cap")
     elif timed_out:
         code = 1
         packet = (f"TASK {task_id} - partial\nChecks run: none quoted\n"
