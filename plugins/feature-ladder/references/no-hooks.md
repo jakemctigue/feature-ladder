@@ -32,9 +32,9 @@ conversation, are the coordinator and are not counted.
 
 ## Running a card by hand
 
-When the route's `runner.kind` is `external` (the route's `provider` is `glm`
-and the Claude CLI and an OpenRouter key are present on this machine, or a
-`--no-bs` card, whatever its `provider`), write the Task Card to
+When the route's `runner.kind` is `external` (a mechanic card, whose `provider`
+is `glm`, with the Claude CLI and an OpenRouter key present on this machine, or
+on Silk for a `--no-bs` card), write the Task Card to
 `runner.card_file` and run `runner.command` in the shell instead of starting a
 subagent: it launches a child `claude -p` on GLM 5.3 Flash through OpenRouter
 (key from Google Secret Manager or `OPENROUTER_API_KEY`), checks the session

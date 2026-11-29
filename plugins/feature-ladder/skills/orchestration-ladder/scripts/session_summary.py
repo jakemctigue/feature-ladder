@@ -11,8 +11,8 @@ is left on the OpenRouter and Hindsight accounts. Costs no model tokens.
   --all      every run this repository has a ledger for
   --offline  no network: prices from the cached catalogue, no balances
 
-A thread is one model session: the orchestrator (the GLM 5.3 coordinator, or a
-Claude coordinator subagent), each worker card (OpenRouter through
+A thread is one model session: the orchestrator (the Opus 5.5 xhigh coordinator
+subagent, or the GLM 5.3 coordinator when it was asked for), each worker card (OpenRouter through
 external_worker.py or OpenClaude, Silk with --no-bs, or a Claude subagent),
 each design or integration step, and this conversation itself when its
 transcript can be found. One row each, from the run ledgers

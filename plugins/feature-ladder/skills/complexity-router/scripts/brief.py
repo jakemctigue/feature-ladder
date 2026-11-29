@@ -12,7 +12,7 @@ and what to expect, written next to the intake as
          proposal's values with ambiguity=1 and blast_radius=1 assumed. No
          confirmed intake is created. With --no-bs (or no-bs among
          --switches, or no_bs in the confirmed intake's switches) the
-         cheap-tier labels say which Silk Compute model external_worker.py
+         mechanic-tier labels say which Silk Compute model external_worker.py
          really runs under a --no-bs run (a per-run switch, never a saved
          setting).
   find   "<request>" [--cwd DIR]
@@ -45,23 +45,19 @@ MODEL_NAMES = {"haiku": "Haiku", "sonnet": "Sonnet", "opus": "Opus", "fable": "F
 CLAUDE, OPENROUTER = "Claude plan", "OpenRouter credits"
 ASSUMED = {"ambiguity": 1, "blast_radius": 1}
 
-# --no-bs: a run started with --no-bs moves the cheap tiers to Silk Compute
+# --no-bs: a run started with --no-bs moves the mechanic tier to Silk Compute
 # (external_worker.py, SILK). One small table here; the ids are asserted equal
 # to that SILK table by test_research_brief.py. The flag is per run only --
 # never read from or written to a saved setting or environment variable. The
 # cost table must stay digit-free, so its rung text gets a version-less name.
-SILK_MODELS = {
+SILK_MODELS = {  # Silk takes mechanic cards only: every implementer card stays on Claude
     "mechanic": "deepseek-v4.1-flash-1017-fast-uncensored",
-    "implementer": "deepseek-v4.1-flash-1017-uncensored",
-    "implementer-mid": "kimi-k3.1-pro-uncensored",
 }
-SILK_REACH = 14    # implementer/medium cards up to this score run on Silk
-SILK_MID_FROM = 7  # implementer cards from this score get the mid tier
 SILK_LABELS = {  # model id -> (What-to-expect label, digit-free cost-table rung)
     "deepseek-v4.1-flash-1017-fast-uncensored": ("DeepSeek V4.1 Flash Fast (Silk)", "DeepSeek Flash Fast (Silk)"),
-    "deepseek-v4.1-flash-1017-uncensored": ("DeepSeek V4.1 Flash (Silk)", "DeepSeek Flash (Silk)"),
-    "kimi-k3.1-pro-uncensored": ("Kimi K3.1 Pro (Silk)", "Kimi Pro (Silk)"),
 }
+# The coordinator when nothing was picked (--auto, an unset session): Opus 5.5 xhigh, a Claude subagent.
+DEFAULT_ORCHESTRATOR = {"model": "opus", "runner": "subagent", "effort": "xhigh"}
 
 
 def norm(text):
@@ -79,41 +75,31 @@ def _rank(model, effort, glm):
 
 def orchestrator_rung(orchestrator=None):
     """'GLM (OpenRouter)', 'Fable medium' or 'Opus xhigh': model and effort, no
-    version (this section carries no digits). No pick means GLM, the default."""
-    o = orchestrator or {"model": "glm", "runner": "openrouter"}
+    version (this section carries no digits). No pick means Opus xhigh, the default."""
+    o = orchestrator or DEFAULT_ORCHESTRATOR
     if o.get("runner") == "openrouter":
         return f"{MODEL_NAMES.get(o.get('model'), 'GLM')} (OpenRouter)"
     return f"{MODEL_NAMES.get(o.get('model'), 'Opus')} {o.get('effort') or 'xhigh'}"
 
 
 def orchestrator_bills(orchestrator=None):
-    o = orchestrator or {"runner": "openrouter"}
+    o = orchestrator or DEFAULT_ORCHESTRATOR
     return OPENROUTER if o.get("runner") == "openrouter" else CLAUDE
 
 
 def silk_model(route, no_bs=False):
     """The Silk Compute model that runs this card under --no-bs, or None.
     Trusts the runner model the intake attached (external_worker.model_for's
-    pick) when there is one; else this file's table: mechanic, implementer up
-    to the GLM band and the intermediate band up to SILK_REACH (the same tiers
-    external_worker.takes moves). implementer/high and every rung above keep
-    their Claude rung."""
+    pick) when there is one; else this file's table: the mechanic only (the
+    same tier external_worker.takes moves). Every implementer card and every
+    rung above keep their Claude rung."""
     if not no_bs:
         return None
     runner = (route.get("runner") or {}).get("model")
     if runner:
         return runner
-    agent, effort = route.get("agent"), route.get("effort")
-    s = route.get("score")
-    if agent == "mechanic":
+    if route.get("agent") == "mechanic":
         return SILK_MODELS["mechanic"]
-    if agent == "implementer" and effort != "high":
-        if s is None:
-            return SILK_MODELS["implementer"]  # external_worker.model_for does the same
-        if s < SILK_MID_FROM:
-            return SILK_MODELS["implementer"]
-        if s <= SILK_REACH:
-            return SILK_MODELS["implementer-mid"]
     return None
 
 
@@ -125,7 +111,7 @@ def cost_rows(route, budget, reviewer=False, evidence=False, orchestrator=None, 
     if evidence:
         rows.append(("evidence collector (one call, external library)", "Inkling (Haiku if OpenRouter is off)",
                      LABELS[0], OPENROUTER))
-    orch_label = LABELS[1] if (orchestrator or {"runner": "openrouter"}).get("runner") == "openrouter" else LABELS[2]
+    orch_label = LABELS[1] if (orchestrator or DEFAULT_ORCHESTRATOR).get("runner") == "openrouter" else LABELS[2]
     rows.append(("coordinator", orchestrator_rung(orchestrator), orch_label, orchestrator_bills(orchestrator)))
     if route.get("design_first"):
         rows.append(("design step", "Opus medium", LABELS[2], CLAUDE))
@@ -172,7 +158,7 @@ def make_brief(data):
     """data: request, fields{name: value}, route, budget, candidate_files, test_command,
     secrets{names}, environments, open_decisions, decisions, switches, skills,
     external{name, notes}, reviewer, assumed, orchestrator{model, effort},
-    no_bs (labels the cheap tiers with their Silk Compute models). Returns markdown."""
+    no_bs (labels the mechanic tier with its Silk Compute model). Returns markdown."""
     fields = data.get("fields") or {}
     route = data.get("route") or router.route(fields)
     budget = data.get("budget") or intake.budget_for(route, fields)

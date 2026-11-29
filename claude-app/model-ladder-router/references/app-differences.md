@@ -58,8 +58,8 @@ repo, read the files, settle the fields. Or run
 
 ## External workers
 
-When the route's `runner.kind` is `external` (GLM through OpenRouter, or a
-`--no-bs` card on Silk), run `runner.command` exactly as printed. Exit 3 means
+When the route's `runner.kind` is `external` (a mechanic card on GLM through
+OpenRouter, or on Silk with `--no-bs`), run `runner.command` exactly as printed. Exit 3 means
 OpenRouter or Silk is unavailable: start the routed Claude subagent instead.
 Exit 4: the budget is spent.
 

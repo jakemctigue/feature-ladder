@@ -94,7 +94,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c55405305baf3c14a6d722aba9e98de0d5fa4c5ff0cf67ee76cd99af84d3ab1d"
+          "content": "39c052971cd804cca27f4c20b4b9b6d9d8ad6d7053c8ba95d6079eaf9b33216a"
         }
       ],
       "name": "plugins/feature-ladder/scripts/fixtures/gen_routing.py",
@@ -127,7 +127,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "751508dcb0229e5e3386281251ec8f9feb55041ae5469b26f17408d23260c21f"
+          "content": "84fa50ffaa2f5d8f6dd766a5b6b16b470a1aa6ceafa2e64997a47e8b57454f3b"
         }
       ],
       "name": "plugins/feature-ladder/skills/complexity-router/scripts/brief.py",
@@ -138,7 +138,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "fb60f8b51b816ad62181ab2836084967c29c6e65588afd1b0ae34c4acd10d911"
+          "content": "1625b20d65eeb1787c84b7112196773897ec09e72f71b95bf89c035ccf017bda"
         }
       ],
       "name": "plugins/feature-ladder/skills/complexity-router/scripts/intake.py",
@@ -149,7 +149,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "872958506ebf1d209596886d6b808face81ebdf5a9acc18f73045a3c84356a10"
+          "content": "cbdd7b165a03c7e92c0f98917af1267906efb5085b4a1b94b2c1ac9be90cf689"
         }
       ],
       "name": "plugins/feature-ladder/skills/complexity-router/scripts/route.py",
@@ -215,7 +215,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "31fdf18ed10dfba121406ab2a6962c89140afd6d3702556daeda3c2070d715e3"
+          "content": "c5cada0eef7a36bc8be2352ba5066cab0cdf9010c6100a7b462ca58c34aba69c"
         }
       ],
       "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/external_coordinator.py",
@@ -226,7 +226,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "49b0fcfa20a3642c5ca644af2d277052c59509099e9176dda22f71f00378904d"
+          "content": "877da27a53b18db475c1a2bc082c98f1a5574ee1566bf4de8d0a5015fb069d9a"
         }
       ],
       "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/external_worker.py",
@@ -259,7 +259,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "92af897b325a3dc7f04301011b5ed979694dae758532e473fc29416e24a525cc"
+          "content": "7230fc49273d7208b0c0d96bd862fc2dcf8a5e9346a82768f9d56090e33155c9"
         }
       ],
       "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/model_catalog.py",
@@ -314,7 +314,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e3ae205612644d7c14935de713e7c5b6b86529bf4cd62d621a8ade30dc335b79"
+          "content": "a420a4d8659a4608fc89457f8720d6f2be3c976bf04200e1fef720cf1ebfc1e5"
         }
       ],
       "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/session_budget.py",
@@ -325,7 +325,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c63338cebc90e5d536dd851d3f910006b2f7f829599bde3a4929937ca6fb0720"
+          "content": "0b4b5fd7dfe2472bad7a817bfb6338d0dfd7b8a5decc628aa340064a70375f18"
         }
       ],
       "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/session_summary.py",
@@ -383,7 +383,7 @@
       ],
       "name": "model-router",
       "type": "application",
-      "version": "1.24.0"
+      "version": "1.24.1"
     },
     "tools": {
       "components": [

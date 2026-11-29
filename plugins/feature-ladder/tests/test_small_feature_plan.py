@@ -1,7 +1,7 @@
 """A small Firestore-write feature must plan as one cheap worker and nothing else.
 
 Pins the ceilings behind the "at most ~4% of a week" target for the run that
-used 17 agents / 470 turns: one implementer on GLM or Sonnet medium, at most
+used 17 agents / 470 turns: one implementer on Sonnet medium, at most
 one mechanic, no domain expert, no second opinion, no Codex, no scribe, a
 coordinator budget of at most 12 turns and a hard cap of at most 24. Also
 covers the session subagent budget (S 1-2, M 3-4, L up to 8) and the spawn
@@ -85,7 +85,7 @@ class SmallFirestoreWrite(unittest.TestCase):
         r, b = final["route"], final["budget"]
         self.assertEqual(r["agent"], "implementer")
         self.assertEqual((r["model"], r["effort"]), ("sonnet", "medium"))
-        self.assertIn(r["provider"], ("glm", "claude"))
+        self.assertEqual(r["provider"], "claude")  # every implementer card runs on Claude, small ones included
         self.assertEqual(r["size"], size)
         self.assertFalse(r["design_first"])
         # S: exactly one worker. M allows a second only for two independent file sets.
@@ -96,10 +96,11 @@ class SmallFirestoreWrite(unittest.TestCase):
         self.assertLessEqual(b["coordinator_turns"], 12 if size == "S" else 20)
         self.assertFalse(final["codex"]["review"])
 
-    def test_strict_scoper_plan_is_one_glm_worker(self):
+    def test_strict_scoper_plan_is_one_sonnet_medium_worker(self):
         dec, final = self.plan()
         self.assert_one_cheap_worker(final)
-        self.assertEqual(final["route"]["provider"], "glm")  # score 5: T2 small -> GLM tier
+        self.assertIn(final["route"]["score"], (4, 5, 6))  # T2 small: Sonnet medium on Claude, no longer the GLM tier
+        self.assertEqual(final["route"]["provider"], "claude")
         self.assertEqual(final["session_agents"], "S")
         self.assertEqual(final["outside_policy"], "all")  # informational since v1.11: the hook logs, never gates
         self.assertNotIn("outside_policy", [d["id"] for d in dec["decisions"]])  # no "Live changes" question
@@ -166,16 +167,21 @@ class SmallFirestoreWrite(unittest.TestCase):
         self.assertEqual(first["id"], "orchestrator")
         return first["options"]
 
-    def test_glm_or_fable_is_the_question_and_opus_stands_in_without_openrouter(self):
-        self.assertEqual([o["label"] for o in self.options(True)], ["GLM 5.3", "Fable 5.2"])
-        opts = self.options(False)
-        self.assertEqual([o["label"] for o in opts], ["Opus 5.5 xhigh", "Fable 5.2"])
-        self.assertIn("GLM 5.3 unavailable here: no OPENROUTER_API_KEY", opts[0]["description"])
-        # The app: the conversation is the orchestrator, so it cannot be GLM.
+    def test_opus_first_then_glm_and_fable_is_the_question_and_glm_says_when_openrouter_is_missing(self):
+        want = ["Opus 5.5 xhigh (Recommended)", "GLM 5.3", "Fable 5.2"]
+        opts = self.options(True)
+        self.assertEqual([o["label"] for o in opts], want)
+        self.assertNotIn("Unavailable", opts[1]["description"])
+        opts = self.options(False)  # GLM stays offered; its description says it cannot run here
+        self.assertEqual([o["label"] for o in opts], want)
+        self.assertIn("Unavailable here (no OPENROUTER_API_KEY)", opts[1]["description"])
+        self.assertIn("Opus 5.5 xhigh runs instead", opts[1]["description"])
+        # The app: the conversation is the orchestrator, so it cannot be GLM (unchanged).
         self.assertEqual([o["label"] for o in self.options(True, app=True)], ["Opus 5.5 xhigh", "Fable 5.2"])
 
     def test_orchestrator_is_asked_up_front_once_per_session(self):
-        self.assertEqual([o["label"] for o in self.options(True)], ["GLM 5.3", "Fable 5.2"])
+        self.assertEqual([o["label"] for o in self.options(True)],
+                         ["Opus 5.5 xhigh (Recommended)", "GLM 5.3", "Fable 5.2"])
         final = self.apply_cli({"decisions": {"orchestrator": "Fable 5.2", "session_agents": "Small (1-2 subagents)"}})
         o = final["orchestrator"]
         self.assertEqual((o["key"], o["model"], o["model_id"], o["source"]), ("fable", "fable", "claude-fable-5-2", "asked"))
@@ -183,21 +189,28 @@ class SmallFirestoreWrite(unittest.TestCase):
         self.assertNotIn("orchestrator", self.decision_ids())      # not asked again in this session
         session_budget.save(self.root, {"started": "x", "spawned": []})  # what `new` / SessionStart does
         self.assertEqual(self.decision_ids()[0], "orchestrator")   # a new session asks again
-        self.assertEqual(session_budget.orchestrator(self.root)["key"], "glm")
+        self.assertEqual(session_budget.orchestrator(self.root)["key"], "opus")
 
-    def test_glm_is_the_answer_when_nothing_is_picked(self):
+    def test_opus_is_the_answer_when_nothing_is_picked_and_glm_only_when_asked(self):
         self.assertNotIn("orchestrator", self.decision_ids("auto"))  # --auto asks nothing
         final = self.apply_cli({"decisions": {"session_agents": "Small"}})
         o = final["orchestrator"]
-        self.assertEqual((o["key"], o["model_id"], o["runner"], o["source"]),
-                         ("glm", "z-ai/glm-5.3", "openrouter", "default"))
+        self.assertEqual((o["key"], o["model_id"], o["model"], o["effort"], o["runner"], o["source"]),
+                         ("opus", "claude-opus-5-5", "opus", "xhigh", "subagent", "default"))
         self.assertFalse(session_budget.orchestrator(self.root)["chosen"])  # nothing stored: still asked later
         self.assertEqual(self.decision_ids()[0], "orchestrator")
-        # Answering GLM 5.3 (or the Opus stand-in) is stored like any answer; opus stays a valid switch.
-        final = self.apply_cli({"decisions": {"orchestrator": "GLM 5.3 (Recommended)"}})
-        self.assertEqual((final["orchestrator"]["key"], final["orchestrator"]["source"]), ("glm", "asked"))
+        # Answering Opus is stored like any answer.
+        final = self.apply_cli({"decisions": {"orchestrator": "Opus 5.5 xhigh (Recommended)"}})
+        self.assertEqual((final["orchestrator"]["key"], final["orchestrator"]["source"]), ("opus", "asked"))
+        # GLM 5.3 is used only when it is picked: the question's answer, or the switch.
+        final = self.apply_cli({"decisions": {"orchestrator": "GLM 5.3"}})
+        o = final["orchestrator"]
+        self.assertEqual((o["key"], o["model_id"], o["runner"], o["source"]),
+                         ("glm", "z-ai/glm-5.3", "openrouter", "asked"))
         final = self.apply_cli({"orchestrator": "opus"})
         self.assertEqual((final["orchestrator"]["key"], final["orchestrator"]["runner"]), ("opus", "subagent"))
+        final = self.apply_cli({"orchestrator": "glm"})
+        self.assertEqual((final["orchestrator"]["key"], final["orchestrator"]["source"]), ("glm", "switch"))
 
     def test_orchestrator_switch_is_for_one_run_and_bad_values_are_refused(self):
         final = self.apply_cli({"orchestrator": "fable", "decisions": {"session_agents": "Small"}})

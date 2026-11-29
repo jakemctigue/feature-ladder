@@ -18,7 +18,8 @@ Both use the same scripts and rules, pinned to the same release tag.
 > **Every task goes to the cheapest model that can do it correctly.** One
 > feature request, questions asked once, then a run to a merged PR. Scripts
 > pick the model, the effort and the skills; the bulk of the work lands on
-> Sonnet medium and GLM 5.3 Flash, and GLM 5.3 coordinates.
+> Sonnet medium, GLM 5.3 Flash takes only mechanical patches and evidence
+> collection, and Opus 5.5 coordinates.
 
 | 14 | 0.60 | 24 | 2 · 4 · 8 | 1 | 0 |
 |:---:|:---:|:---:|:---:|:---:|:---:|
@@ -28,12 +29,12 @@ Both use the same scripts and rules, pinned to the same release tag.
 
 ```mermaid
 flowchart LR
-    A["0 · Intake<br/>Sonnet scout, ask once"] --> O["Coordinator<br/>GLM 5.3 via OpenRouter<br/>(or Fable 5.2, your pick)"]
+    A["0 · Intake<br/>Sonnet scout, ask once"] --> O["Coordinator<br/>Opus 5.5 xhigh<br/>(or GLM 5.3 or Fable 5.2, your pick)"]
     O --> B["1 · Recall<br/>recall.py: one Hindsight recall,<br/>only relevant facts, no model"]
     B --> C["2 · Card<br/>confidence.py sizes it,<br/>intake.py routes it"]
     C -- "&lt; 0.60" --> R["Reshard into<br/>smaller cards"]
     R --> D
-    C -- "≥ 0.60" --> D["3 · Worker<br/>GLM 5.3 Flash or Sonnet medium"]
+    C -- "≥ 0.60" --> D["3 · Worker<br/>Sonnet medium<br/>(GLM 5.3 Flash for mechanical patches)"]
     D -- "2+ coding agents" --> E["4 · Fable integrator<br/>reconciles the seams"]
     D -- "one worker" --> F
     E --> F["5 · verify.py<br/>re-runs checks, no model"]
@@ -69,12 +70,11 @@ flowchart LR
 
 | Rung | Agent | Model · effort | Job |
 |---|---|---|---|
-| C | `coordinator` | 🟩 GLM 5.3 (OpenRouter) or 🟧 Fable 5.2, your pick up front; 🟪 Opus · xhigh as the fallback | Confidence, card, dispatch, verify, accept, merge (12–24 turns) |
+| C | `coordinator` | 🟪 Opus · xhigh by default; 🟩 GLM 5.3 (OpenRouter) or 🟧 Fable 5.2 when you pick it up front | Confidence, card, dispatch, verify, accept, merge (12–24 turns) |
 | T4–T5 | `senior-implementer` | 🟪 Opus · medium–high | Difficult implementation under an agreed design |
 | D | `domain-expert` | 🟪 Opus · medium–high | One design step, only on a hard flag |
 | T3 | `implementer` | 🟦 Sonnet · high | Bounded coding, harder |
-| **T2** | **`implementer`** (default) | **🟦 Sonnet · medium** | **Bounded coding and its tests, score 7–14** |
-| **T2** | **`implementer`, GLM tier** | **🟩 GLM 5.3 Flash** | **Small coding, score 4–6, billed to OpenRouter** |
+| **T2** | **`implementer`** (default) | **🟦 Sonnet · medium** | **Bounded coding and its tests, score 4–14** |
 | T1 | `evidence-collector` | 🟩 Inkling, else Haiku · medium | Current sources and claims, read only |
 | **T0** | **`mechanic`** | **🟩 GLM Flash, else Haiku** | **Mechanical patches, docs, fixtures; at most one per feature** |
 | I | `scoper` | 🟦 Sonnet · medium | Intake scout, not counted against the budget |
@@ -84,19 +84,19 @@ ladder:** the router never returns it. The 🟧 `integrator` runs only when two
 or more different coding agents wrote code for one feature; `second-opinion`,
 `deep-verifier`, `architect-escalation` and `ultra-investigator` need
 `--second-opinion`, `--escalate` or `--ultra`. ⬜ `codex-reviewer` runs once
-per session at `wrap --review`. `--no-bs` moves the 🟩 rungs, and T2 up to
-score 14, to Silk Compute for one run (DeepSeek V4.1 Flash, Kimi K3.1 Pro), in
-Claude Code and the Claude app alike.
+per session at `wrap --review`. `--no-bs` moves the 🟩 `mechanic` rung to
+Silk Compute for one run (DeepSeek V4.1 Flash 1017 Fast); implementer cards
+never leave Claude, in Claude Code and the Claude app alike.
 
 ### Routing bands, to scale
 
 `route.py` turns complexity points into a rung (one character per point):
 
 ```text
-points  0   4  7       15   20  24+
-        ▁▁▁▁▂▂▂▄▄▄▄▄▄▄▄▅▅▅▅▅▇▇▇▇██████→
-        T0  GLM Sonnet  Sonnet Opus Opus
-            T2  medium  high   med  high
+points  0   4          15   20  24+
+        ▁▁▁▁▄▄▄▄▄▄▄▄▄▄▄▅▅▅▅▅▇▇▇▇██████→
+        T0  Sonnet      Sonnet Opus Opus
+            medium      high   med  high
 ```
 
 A short request is not an ambiguous one; a hard flag adds one design step and
@@ -104,7 +104,7 @@ never changes the size; 23 golden cases pin every route.
 
 ### Budgets
 
-| Session (asked once, with the orchestrator: GLM 5.3 or Fable 5.2) | Subagents |
+| Session (asked once, with the orchestrator: Opus 5.5, GLM 5.3 or Fable 5.2) | Subagents |
 |---|---|
 | Small | `■■□□□□□□` 1–2 |
 | Medium | `■■■■□□□□` 3–4 |
@@ -140,12 +140,10 @@ Advice, never a block.
 OpenRouter (example card; `+` lines are added by the runner):
 
 ```diff
-  Task:   add rate limit to /search
-  Rung:   T2 implementer · glm · medium
-  Scope:  src/api/search.ts, tests/search.test.ts
-  Skills: .feature-ladder/cards/t1-skills.md
-+ Memory: [pitfall] redis client times out in CI
-+         [convention] limits live in config/limits.ts
+  Task:   rename the rate-limit key in the docs and fixtures
+  Rung:   T0 mechanic · glm · low
+  Scope:  docs/limits.md, tests/fixtures/limits.json
++ Memory: [convention] limits live in config/limits.ts
 + Bounds: max turns 30 · timeout 900s · edit only Scope · session budget 2 of 4 left
 + Packet: Evidence Packet template (checks run, output verbatim, memory candidates)
 ```
@@ -190,8 +188,8 @@ refused entry stops the merge and is reported. Nothing is forced.
 | `select_skills.py` | At most 3 skills per worker, within a per-role budget; `--scan` rescans what is installed |
 | `confidence.py` | Recall sentiment surface → proceed or reshard |
 | `session_budget.py` | S / M / L subagent budget, charged per spawn; the session's orchestrator |
-| `external_worker.py` | GLM, Jev and Inkling (T1) cards through OpenRouter; Silk Compute with `--no-bs` |
-| `external_coordinator.py` | Runs the GLM 5.3 coordinator through OpenRouter; dispatches the Claude rungs it routes to on your own sign-in |
+| `external_worker.py` | Mechanic (GLM or Jev) and Inkling (T1) cards through OpenRouter; Silk Compute for mechanic cards with `--no-bs` |
+| `external_coordinator.py` | Runs the GLM 5.3 coordinator through OpenRouter, when you pick GLM; dispatches the Claude rungs it routes to on your own sign-in |
 | `openclaude_runner.py` | Many OpenRouter agents at once through OpenClaude: a fanout of cards, or a team lead with an Agent tool |
 | `verify.py` | Re-runs Done-when checks, flags out-of-scope files |
 | `pr_checkpoint.py` | Branches, checkpoint PRs, labelled merge |
@@ -248,11 +246,12 @@ prints one line for a pass and the last 40 lines for a failure.
   otherwise guess, and, once per coding session, **how many subagents the
   session may spawn** (Small 1-2, Medium 3-4, Large up to 8). After that the
   run goes to completion without stopping.
-- **Pushes the work down.** Sonnet medium is the default implementation rung,
-  and mechanical and small coding cards run on **GLM 5.3 Flash** through
+- **Pushes the mechanical work down, not the coding.** Sonnet medium runs
+  every implementation card, small ones included. Mechanical patches run on
+  **GLM 5.3 Flash** and evidence collection on **Inkling**, both through
   OpenRouter (billed to OpenRouter credits, not your Claude plan). An
-  OpenRouter key is part of the setup: without one every card falls back to
-  your Claude plan and the ladder loses most of its savings.
+  OpenRouter key is optional: without one those cards run as Haiku
+  subagents on your Claude plan.
 - **Never waits for you.** Deploys, index builds, data steps and the merge
   happen when the feature needs them. An audit hook logs each one, labels it
   `review: pending` when it touched production or was on the former
@@ -264,14 +263,15 @@ prints one line for a pass and the last 40 lines for a failure.
   relevance-weighted surface of what the project remembers about these
   files. At or above 0.60 the card proceeds; below it the card is
   **resharded** into smaller cards. Advice about size, never a block.
-- **You pick the orchestrator, up front; GLM 5.3 by default.** The first
-  question of a coding session is which model runs the coordinator: GLM 5.3
-  (the full model, through OpenRouter) or Fable 5.2. `--orchestrator
-  glm|fable|opus` answers it in advance; with `--auto` and no answer it is
-  GLM 5.3. Opus 5.5 xhigh takes GLM's place in the question when OpenRouter
-  is not set up, and runs the coordinator automatically when OpenRouter
-  refuses (no key, no credits). A hook denies a Fable coordinator you did not
-  pick. See [The GLM 5.3 orchestrator](#the-glm-53-orchestrator).
+- **You pick the orchestrator, up front; Opus 5.5 xhigh by default.** The first
+  question of a coding session is which model runs the coordinator: Opus 5.5
+  at xhigh effort (recommended), GLM 5.3 (the full model, through OpenRouter)
+  or Fable 5.2. `--orchestrator glm|fable|opus` answers it in advance; with
+  `--auto` and no answer it is Opus 5.5 xhigh. GLM 5.3 coordinates only when
+  you ask for it, and Opus 5.5 xhigh runs the coordinator automatically when
+  OpenRouter refuses a GLM run (no key, no credits). A hook denies a Fable
+  coordinator you did not pick. See
+  [The GLM 5.3 orchestrator](#the-glm-53-orchestrator).
 - **Fable only when you pick it, or to integrate.** The router never picks
   Fable. Apart from an orchestrator you chose, Fable comes in once, as the
   `integrator`, only when two or more different coding agents wrote code for
@@ -316,7 +316,7 @@ prints one line for a pass and the last 40 lines for a failure.
 |---|---|---|
 | **Python 3** on PATH (`python3` or `python`) | Every script in the ladder is Python, stdlib only | Nothing runs |
 | **Git Bash** on Windows | The hooks are shell scripts (Claude Code already requires it) | Hooks don't fire |
-| **An [OpenRouter](https://openrouter.ai) account** with `OPENROUTER_API_KEY` in the environment or in Google Secret Manager, and a few dollars of credit | The GLM tier that makes the ladder cheap runs through it; it is the only Anthropic-compatible endpoint a Claude Code child process can point at | Every card bills to your Claude plan |
+| **An [OpenRouter](https://openrouter.ai) account** with `OPENROUTER_API_KEY` in the environment or in Google Secret Manager, and a few dollars of credit | The GLM tier (mechanic and evidence cards, and a GLM 5.3 coordinator if you pick one) runs through it; it is the only Anthropic-compatible endpoint a Claude Code child process can point at | Those cards run as Haiku subagents on your Claude plan; implementer cards never use it |
 | [OpenClaude](https://www.npmjs.com/package/@gitlawb/openclaude) (`npm install -g @gitlawb/openclaude`) | Several OpenRouter agents at once (`openclaude_runner.py fanout` and `team`) | OpenRouter cards run one at a time through `external_worker.py` |
 | `gh` CLI, signed in, and a remote | Checkpoint PRs, the final PR, labels and the merge | Same branches made locally, PR bodies saved to `.feature-ladder/checkpoints/`, merged into your base branch locally |
 | [Hindsight](https://ui.hindsight.vectorize.io) (Cloud key, or self-hosted) | Project memory and the confidence surface. Cloud runs under about $3 a month and does Hindsight's own extraction and summary inference on its side, so it is worth it for that offload alone; self-hosting works but you pay that inference yourself | Runs proceed with an empty recall and the size prior alone |
@@ -354,8 +354,8 @@ Add the folder `claude-app/model-ladder-router/` (its `SKILL.md` and
 code execution and network access to GitHub.
 
 The skill holds no procedure of its own. At the start of a conversation it
-downloads this repository at one pinned release tag (currently `v1.24.0`),
-unpacks the plugin folder into `.feature-ladder/v1.24.0/`, and then follows
+downloads this repository at one pinned release tag (currently `v1.24.1`),
+unpacks the plugin folder into `.feature-ladder/v1.24.1/`, and then follows
 the plugin's own command and coordinator files from that copy, so the app and
 Claude Code run the same scripts and the same instructions.
 `references/app-differences.md` says how each plugin mechanism is done by hand
@@ -399,8 +399,8 @@ still work.
   requests are made only when the folder is a git repository and the `gh` CLI
   is signed in; otherwise those steps are skipped and the skill says so.
 - **Keys decide what is available.** `OPENROUTER_API_KEY` plus the Claude CLI
-  on the machine gives the GLM tier; without them those cards run on Claude
-  subagents and the route says why. `SILK_API_KEY` is needed for
+  on the machine gives the GLM tier (mechanic cards); without them those cards
+  run on Claude subagents and the route says why. `SILK_API_KEY` is needed for
   `feature:nobs`. Memory needs `HINDSIGHT_API_KEY` or a Hindsight connector;
   with neither, the skill says once that memory is off. Keys are read from the
   environment, the repository's `.env`, or `~/.claude/feature-ladder/.env`.
@@ -438,8 +438,8 @@ To self-host with the cheapest-adequate model per operation:
 
 | Command | What it does |
 |---|---|
-| `/model-router:feature <request> [--auto] [--no-merge] [--orchestrator fable\|opus] [--brainstorm] [--from-brainstorm [app-slug] [feature-id]] [--researcher] [--no-bs] [--second-opinion] [--escalate] [--ultra]` | Intake, questions, then one atomic run to a merged PR. With `--brainstorm`: the whole app is settled first, then built feature by feature; `--from-brainstorm` builds a concluded brainstorm's queue (or one feature of it) with no request text and no questions |
-| `/model-router:feature:nobs <request>` | The same run as `feature`, with the cheap tier on Silk Compute; replaces typing `--no-bs` |
+| `/model-router:feature <request> [--auto] [--no-merge] [--orchestrator glm\|fable\|opus] [--brainstorm] [--from-brainstorm [app-slug] [feature-id]] [--researcher] [--no-bs] [--second-opinion] [--escalate] [--ultra]` | Intake, questions, then one atomic run to a merged PR. With `--brainstorm`: the whole app is settled first, then built feature by feature; `--from-brainstorm` builds a concluded brainstorm's queue (or one feature of it) with no request text and no questions |
+| `/model-router:feature:nobs <request>` | The same run as `feature`, with mechanic cards on Silk Compute (implementer cards stay on Claude); replaces typing `--no-bs` |
 | `/model-router:brainstorm <request>` | Settle a whole app's details first, then build it feature by feature; replaces `--brainstorm` on `feature`. `/model-router:brainstorm --from <app-slug> [feature-id]` continues a concluded one |
 | `/model-router:scope <request>` | Intake alone; the next `feature` with the same text reuses it without asking |
 | `/model-router:research <request>` | A short research brief, no build and no questions: what the feature wants from this codebase, a qualitative cost label per agent (never a number) and what to expect |
@@ -453,7 +453,7 @@ To self-host with the cheapest-adequate model per operation:
 Switches on `feature`: `--auto` asks nothing and takes the scout's values and
 the recommended options; `--no-merge` leaves the PR stack open;
 `--orchestrator glm|fable|opus` picks the coordinator's model for this run
-without asking; `--brainstorm` settles the whole app before any feature is
+without asking (Opus 5.5 xhigh when nothing is picked); `--brainstorm` settles the whole app before any feature is
 scoped (below); `--from-brainstorm` continues its queue; `--second-opinion` allows one Fable answer to one sharp question;
 `--escalate` allows the Fable debugging rungs; `--ultra` also allows the
 ultra-investigator. Reviews are not feature switches: they belong to `wrap`.
@@ -533,9 +533,9 @@ request text reuses the brief.
    card is resharded into smaller ones (once). `intake.py card` routes each
    card and picks its skills in one call. A hard flag adds one design step
    before the worker; nothing else.
-3. **One worker.** GLM 5.3 Flash or Sonnet medium does the change and its
-   tests and returns an *Evidence Packet* with real check output. A GLM card
-   is prepared first: `external_worker.py` fills its `Memory:` line from the
+3. **One worker.** Sonnet medium does the change and its tests (a mechanical
+   patch goes to GLM 5.3 Flash) and returns an *Evidence Packet* with real
+   check output. A GLM card is prepared first: `external_worker.py` fills its `Memory:` line from the
    recall, adds a `Bounds:` line and puts the packet template on the card.
 4. **Integrate, only for multi-agent work.** If two or more different coding
    agents wrote code for the feature, the Fable `integrator` reads the packets
@@ -575,11 +575,11 @@ recommended option and parked in a draft PR that explains how to switch.
 | I | `scoper` | Sonnet 5.5 / medium | Intake: settles every routing variable with evidence before anything is delegated |
 | T0 | `mechanic` | GLM 5.3 Flash, else Haiku / low | Mechanical patches, docs drafts, fixtures; at most one per feature |
 | T1 | `evidence-collector` | Inkling (OpenRouter), else Haiku / medium | Collect current sources, extract claims, prepare evidence; read only |
-| T2 | `implementer` | GLM 5.3 Flash (score <= 6), else **Sonnet 5.5 / medium** | Bounded coding and its tests: the default rung |
+| T2 | `implementer` | **Sonnet 5.5 / medium**, every score 4–14 | Bounded coding and its tests: the default rung |
 | T3 | `implementer` | Sonnet 5.5 / high | Bounded coding, harder |
 | T4–T5 | `senior-implementer` | Opus 5.5 / medium–high | Difficult implementation under an agreed design |
 | D | `domain-expert`, `domain-expert-high` | Opus 5.5 / medium–high | One design step, only on a hard flag |
-| **C** | **`coordinator`** | **GLM 5.3 through OpenRouter (default) or Fable 5.2, whichever you picked up front; Opus 5.5 / xhigh as the fallback** | **Confidence, card, dispatch, verify.py, accept, merge: 12-24 turns** |
+| **C** | **`coordinator`** | **Opus 5.5 / xhigh (default); GLM 5.3 through OpenRouter or Fable 5.2 only when you picked it up front** | **Confidence, card, dispatch, verify.py, accept, merge: 12-24 turns** |
 | **FI** | **`integrator`** | **Fable 5.2 / medium** | **Once per feature, only after two or more different coding agents wrote code; coding tools to reconcile seams, runs the checks, returns an Evidence Packet** |
 | F-Low | `second-opinion` | Fable 5.2 / low | Only with `--second-opinion` |
 | F-High | `deep-verifier` | Fable 5.2 / high | Only with `--escalate` |
@@ -593,8 +593,8 @@ recommended option and parked in a draft PR that explains how to switch.
 in, rung out. Points come from files, lines changed, modules touched, new
 dependencies, public API changes, persistence, security, concurrency,
 cross-system work, missing tests, ambiguity, novelty and blast radius. Score
-bands: mechanic (0–3), implementer medium (4–14; 4–6 is the GLM tier), Sonnet
-high (15–19), Opus medium (20–23), Opus high (24+, design required). The
+bands: mechanic (0–3, the only band on the GLM tier), implementer medium
+(4–14, all on Sonnet medium), Sonnet high (15–19), Opus medium (20–23), Opus high (24+, design required). The
 router never returns Fable. A hard flag (approach genuinely open, whole-app
 blast radius) adds one design step and never changes the size. A short
 request is not an ambiguous one: ambiguity is judged from the code. Run
@@ -608,9 +608,10 @@ pins 23 routes and budgets; change the router and the golden tells you.
 Cost scales with agents × turns × context, because every turn of every agent
 re-reads its whole context. Two budgets cap it, both enforced by hooks:
 
-**Orchestrator** (asked once per coding session, first): GLM 5.3 through
-OpenRouter or Fable 5.2 runs the coordinator (Opus 5.5 xhigh with
-`--orchestrator opus`, or when OpenRouter cannot run GLM).
+**Orchestrator** (asked once per coding session, first): Opus 5.5 xhigh
+(recommended and the default), GLM 5.3 through OpenRouter or Fable 5.2 runs
+the coordinator (Opus 5.5 xhigh also takes over when OpenRouter cannot run a
+GLM coordinator you asked for).
 `session_budget.py orchestrator` shows it; `--set glm|fable|opus` changes it
 mid-session.
 
@@ -641,8 +642,8 @@ two coding agents; it is not counted as a worker).
 ## The GLM tier: GLM 5.3 Flash through OpenRouter
 
 Worker turns are where the tokens go, and on Claude they all count against
-the plan. Cards whose route says `provider: glm` (every mechanic card, and
-implementer cards at medium effort with a score of 6 or less) run as a child
+the plan. Cards whose route says `provider: glm` (every mechanic card; no
+implementer card, small ones included, which run on Sonnet medium) run as a child
 `claude -p` whose environment points at OpenRouter
 (`ANTHROPIC_BASE_URL=https://openrouter.ai/api`, the key from Google Secret
 Manager or `OPENROUTER_API_KEY`, the model pinned through
@@ -651,16 +652,16 @@ hook; billed to OpenRouter credits at GLM prices (about $0.15/M in, $0.50/M
 out). It is on by default whenever the Claude CLI and a key are present;
 without them the card runs on the routed Claude rung and says why.
 
-**Why OpenRouter is required.** The ladder's cost model assumes the bottom
-two rungs are cheap: every mechanic card and every small implementer card
-is meant to cost cents, not Claude plan tokens. Only OpenRouter gives a
-Claude Code child process a GLM (or `jev-router`) endpoint with the
-Anthropic-compatible API that `claude -p` speaks, so it is the one external
-account the plugin needs. Treat `OPENROUTER_API_KEY` as a requirement rather
-than an option: set it in the environment or in Google Secret Manager before
-the first run, keep a few dollars of credit on it, and confirm with
+**Why OpenRouter.** The ladder's cost model assumes the two cheapest kinds of
+card are cheap: every mechanic card and every evidence card is meant to cost
+cents, not Claude plan tokens. Only OpenRouter gives a Claude Code child
+process a GLM (or `jev-router`) endpoint with the Anthropic-compatible API
+that `claude -p` speaks, so it is the one external account the plugin uses.
+Set `OPENROUTER_API_KEY` in the environment or in Google Secret Manager,
+keep a few dollars of credit on it, and confirm with
 `/model-router:workers check --probe`. The fallback to Claude exists so a
-run never fails for lack of a key, not so you can skip it.
+run never fails for lack of a key: those cards then run as Haiku subagents on
+your plan. Implementer cards run on Sonnet medium either way.
 
 **Other providers.** In the Claude app, which only needs a chat endpoint for
 the cheap rungs, a [Together.ai](https://www.together.ai) or
@@ -690,26 +691,29 @@ agents carry a `tools:` allowlist with no MCP tools.
 |---|---|
 | `/model-router:workers glm` (default) | the budget level's models (below) |
 | `/model-router:workers jev` | `typesafe/jev-router` (picks a model and effort per request; variable price) |
-| `/model-router:workers claude` | Haiku / Sonnet-medium subagents |
+| `/model-router:workers claude` | Haiku subagents (mechanic and evidence cards) |
 
 T1 evidence cards (`provider: inkling`) run on Thinking Machines' Inkling
 family with read-only tools: no edits, web pages through WebFetch where the
 session offers it, else `curl` through Bash. Without OpenRouter they run on
-Haiku medium. Everything else (Sonnet medium by default, Opus, Fable) stays
-on Claude. External workers count against the session budget like any other.
+Haiku medium. Everything else stays on Claude: every implementer card
+(Sonnet medium by default, up to Opus), the design step and Fable. External workers count against the session budget like any other.
 
 **Budget level: the best model each rung can afford.** `"budget"` in
 `~/.claude/feature-ladder/providers.json` (or `FEATURE_LADDER_BUDGET` for one
 command) is `low`, `standard` (the default) or `high`. The table is fixed in
 `model_catalog.py`, so the same card always gets the same model:
 
-| Level | Mechanic (T0) | Implementer (T2, score <= 6) | `implementer-high` | Evidence collector (T1) |
+| Level | Mechanic (T0) | Implementer (explicit runs only) | `implementer-high` (explicit runs only) | Evidence collector (T1) |
 |---|---|---|---|---|
 | `low` | Inkling 2 Mini | GLM 5.3 Flash | GLM 5.3 | Inkling 2 Mini |
 | `standard` | GLM 5.3 Flash | GLM 5.3 Flash | GLM 5.3 | Inkling 2 Small |
 | `high` | GLM 5.3 Flash | GLM 5.3 | Kimi K3.1 Pro | Inkling |
 
-The orchestrator is GLM 5.3 at every level. A model you name under
+The router sends no implementer card to OpenRouter, so the two implementer
+columns apply only to a card you run there on purpose
+(`external_worker.py run --rung implementer`). A GLM orchestrator, when you ask
+for one, is GLM 5.3 at every level. A model you name under
 `"openrouter": {"models": {"<rung>": "<id>"}}` wins for that rung, and so does
 `FEATURE_LADDER_WORKER_MODEL`. Each model has a next-best one: a card whose
 model OpenRouter no longer serves, or that is busy before doing any work,
@@ -744,8 +748,11 @@ handed the filtered facts and copies them onto the cards it writes.
 
 The coordinator was most of a small feature's cost: in the v1.21.0 benchmark
 an Opus xhigh coordinator used about 507k tokens against about 93k for the
-worker that wrote the code. It now runs on GLM 5.3 (`z-ai/glm-5.3`, the full
-model, not Flash) by default.
+worker that wrote the code. Planning the feature and writing the task cards
+is higher-level work, so by default it runs on Opus 5.5 at xhigh effort, a
+Claude subagent on your plan. GLM 5.3 (`z-ai/glm-5.3`, the full model, not
+Flash) runs it only when you ask for it: pick GLM 5.3 in the orchestrator
+question, or pass `--orchestrator glm`.
 
 A Claude Code subagent can only run on a Claude model, so the GLM coordinator
 runs the way the GLM workers do: `external_coordinator.py run` starts a child
@@ -766,7 +773,7 @@ OpenRouter credits, the Claude rungs on your Claude plan.
 
 | If | Then |
 |---|---|
-| no `claude` CLI or no OpenRouter key | the question offers Opus 5.5 xhigh in GLM's place |
+| no `claude` CLI or no OpenRouter key | the question still lists GLM 5.3, says it is unavailable here and that Opus 5.5 xhigh runs instead |
 | OpenRouter refuses the key or has no credits (nothing ran) | `run` exits 3; the main session tells you and dispatches the Opus xhigh coordinator |
 | the GLM coordinator fails or times out after doing work | `run` exits 1 with what it printed; the run may need `pr_checkpoint.py finish` or `abort` |
 | a Claude rung cannot start (not signed in) | `dispatch` exits 3 and gives the budget slot back; the card closes `partial` |
@@ -774,7 +781,7 @@ OpenRouter credits, the Claude rungs on your Claude plan.
 `{"orchestrator": {"model": "<id>", "max_turns": 40, "timeout": 5400}}` in
 `providers.json` changes the model or the limits; `external_coordinator.py
 check --probe` checks the key and the model. `--no-bs` never moves the
-coordinator: Silk is for the cheap cards only. The Claude app cannot do this
+coordinator: Silk is for mechanic cards only. The Claude app cannot do this
 (the conversation itself is the orchestrator there), so its question still
 offers Opus 5.5 xhigh or Fable 5.2.
 
@@ -808,22 +815,19 @@ its Anthropic-compatible endpoint.
 
 ### `--no-bs`: Silk Compute, per run
 
-`/model-router:feature <request> --no-bs` moves the cheap tier, for that run
+`/model-router:feature <request> --no-bs` moves the mechanic cards, for that run
 only, to [Silk Compute](https://silkcompute.com/docs/claude-code): an
 Anthropic-compatible endpoint serving abliterated open-weight models, billed to
 your Silk balance. Nothing saved turns it on; without the switch every card
-routes exactly as above. Each tier gets a model capable of it, chosen from
-Silk's model guide and the Vals AI scores in its Hy4 post (Terminal-Bench 4.0:
-Kimi 63.6, Hy4 39.4, GLM-5.3 38.9, DeepSeek 31.8):
+routes exactly as above. Silk is capped at the same tier as OpenRouter: it takes
+mechanic cards and nothing else.
 
 | Card | Router score | Model | If it is busy |
 |---|---|---|---|
 | mechanic (T0) | 0-3 | DeepSeek V4.1 Flash 1017 Fast | GLM-5.3 Flash |
-| implementer, small T2 | 4-6 | DeepSeek V4.1 Flash 1017 | Hy4 |
-| implementer/medium, intermediate T2 | 7-14 | Kimi K3.1 Pro | Hy4 |
-| implementer/high (T3) and up | 15+ | stays on Claude | |
+| every implementer card (T2 and up) | 4+ | stays on Claude | |
+| evidence collector (T1) | read-only research | stays on Haiku (Silk has no T1 model) | |
 
-GLM-5.3 has no slot: Hy4 scores the same, costs less and also reads images.
 The fallback runs only when the first model turned the card away before doing
 any work (Silk's 429 `rate_limited`, 503 `under_capacity`, or a 429
 `concurrent_request_limit` still there after waiting 5, 10 and 15 s: that limit
@@ -833,7 +837,8 @@ environment, the repo's `.env` (git-ignored), `~/.claude/feature-ladder/.env`, o
 Google Secret Manager, in that order; `/model-router:workers check --no-bs --probe` shows
 the balance and probes every model. Cost per card is the approximate drop in Silk's
 `/v1/balance` (cards running together share one balance; a top-up mid-run makes
-it unknown). A `"silk"` block in `providers.json` can change a tier's model.
+it unknown). A `"silk"` block in `providers.json` can change the mechanic
+model, and `--model` still names a model on purpose for one run.
 
 The child process is Claude Code itself, so OpenRouter's documented Claude
 Code integration applies ([their cookbook](https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration.md)).
@@ -959,11 +964,11 @@ same gate. `confidence.py score "<text>"` shows the lexicon's view of a line.
   own commit, stash them, or stop. There is no live-changes question: what
   the feature needs outside the repo runs and is logged for review.
 - Two session questions come first, once per coding session: which model
-  orchestrates (GLM 5.3 or Fable 5.2) and how many subagents the
-  session may spawn.
+  orchestrates (Opus 5.5 xhigh, GLM 5.3 or Fable 5.2) and how many subagents
+  the session may spawn.
 
 `--auto` asks nothing and takes the scout's values and recommended options
-(the orchestrator is then GLM 5.3 unless `--orchestrator` says otherwise).
+(the orchestrator is then Opus 5.5 xhigh unless `--orchestrator` says otherwise).
 `/model-router:scope` runs intake alone and saves it; the next
 `/model-router:feature` with the same request text reuses it without asking.
 
@@ -1241,7 +1246,7 @@ here is stdlib Python; nothing calls a model.
 | How you start a run | `/model-router:feature`, `:feature:nobs`, `:brainstorm`, `:research` ... | the skill plus the same sub-command names |
 | Deterministic routing (`route.py`) and skill selection (`select_skills.py`) | yes | yes, same scripts and rules |
 | Intake (ask once, up front) | scoper agent and question cards | same script; the conversation does the scout's work and asks in chat |
-| Coordinator | a coordinator agent (GLM 5.3 by default, or Fable 5.2 or Opus 5.5) | the conversation itself (Opus 5.5 xhigh or Fable 5.2) |
+| Coordinator | a coordinator agent (Opus 5.5 xhigh by default, or GLM 5.3 or Fable 5.2) | the conversation itself (Opus 5.5 xhigh or Fable 5.2) |
 | Workers | plugin agents (`model-router:implementer` ...) | general-purpose subagents given the same agent file as their brief |
 | Running and verifying cards (`run_cards.py`, `verify.py`) | yes | yes; cards for Claude subagents are started and verified by the conversation when the Claude CLI is not on the machine |
 | Session subagent budget | enforced by a spawn hook | `session_budget.py charge` before each subagent |
@@ -1331,6 +1336,7 @@ Run the whole suite with
 
 | Version | What changed |
 |---|---|
+| **v1.24.1** | Claude takes every implementer card and coordinates by default; OpenRouter and Silk keep the mechanic and evidence cards. Every implementer card, score 4-6 included, runs on Sonnet medium (the 4-6 band no longer goes to GLM 5.3 Flash), so `route.py` gives `provider: glm` to mechanic cards only. `--no-bs` is capped at the same tier: Silk Compute takes mechanic cards (DeepSeek V4.1 Flash 1017 Fast) and no implementer card, so the DeepSeek V4.1 Flash 1017 and Kimi K3.1 Pro routes, and the rule that a `--no-bs` card whose `provider` said `claude` still ran externally, are gone. The default coordinator is Opus 5.5 at xhigh effort: the up-front question lists it first (recommended), then GLM 5.3 and Fable 5.2, and GLM 5.3 coordinates only when asked for (`--orchestrator glm` or the answer). Opus is still the fallback when OpenRouter refuses a GLM run. An explicit `--model` or a `providers.json` override works as before. |
 | **v1.24.0** | The plugin's command namespace is `model-router`, with new `feature:nobs` and `brainstorm` commands (`--no-bs`, `--brainstorm` and `--from-brainstorm` on `feature` still work as aliases). Leaner workers: per-card MCP servers picked by `mcp_rules` in `skill-rules.json` (at most 2, default none), an external worker's child session loads none of the user's MCP servers and no skill listing, the skill budget for implementers and evidence collectors is 6,000 characters (the top skill is cut at a heading boundary instead of dropped), and turn caps follow the feature's size. New `run_cards.py` (one command runs a whole plan of cards, then verify, and prints one JSON summary), `intake.py go` (scan, recall, decide, apply and card in one call) and `quiet.py` (one line for a passing check, the last 40 lines for a failure). Prompt cores of at most 8 KB. New session-summary columns: `Ctx/turn`, `Write %`, `Budget`, a weighted-tokens line per feature and first-pass acceptance per score band. The Claude app skill now fetches the plugin at the pinned tag and follows its files. The optional Rust build of the audit hook is removed; the hook is the Python `guard_irreversible.py` again. |
 | **v1.23.0** | Recall on every card, budget levels, and a summary that prices every thread. A card with no `Memory:` line now gets the filtered Hindsight recall on every path, not only the OpenRouter worker: a Claude rung dispatched by the GLM orchestrator, an OpenClaude fanout, and the lead of an OpenClaude team (which copies the facts onto its cards); with no saved recall the runner recalls once through `recall.py`, and a card with no memory says why. New `model_catalog.py`: a `budget` level (`low`, `standard`, `high`) picks the best model each rung can afford, a named model still wins, and a card whose model OpenRouter no longer serves moves to the next-best one. At `standard` the T1 evidence collector moves from Inkling to Inkling 2 Small (same pass rate on the benchmark at about a fifth of the cost); `high` keeps Inkling. New `session_summary.py`, printed by `feature` and `wrap`: one row per thread with what it cost, the OpenRouter balance, and the Hindsight status. New `ladder_bench.py`: five fixed cards through the real worker path. `--brainstorm` runs an `unconventional-thinking` pass on every open detail and asks its one alternative last, labelled, never as the recommendation. Fixed: the coordinator's own cost share counted OpenClaude cards as its own; three memory tests read a Hindsight key saved in the Windows user environment. |
 | v1.22.0 | GLM 5.3 coordinates. The orchestrator question offers GLM 5.3 (the full model, `z-ai/glm-5.3`, through OpenRouter) or Fable 5.2, and GLM 5.3 is the answer when nothing is picked; Opus 5.5 xhigh stays as `--orchestrator opus`, takes GLM's place in the question when OpenRouter is not set up, and is the automatic fallback when OpenRouter refuses. New `external_coordinator.py`: `run` starts the coordinator as a child `claude -p` on OpenRouter with no Agent tool (hooks and scripts as before), `dispatch` runs the Claude rungs it routes to on your own Claude sign-in under the same budget and spawn rules, `check --probe` checks the setup. T1, the evidence collector, runs on Thinking Machines' Inkling (`thinkingmachines/inkling`) through OpenRouter (router provider `inkling`, read-only tools, web through WebFetch or `curl`), Haiku medium when OpenRouter is off; `--researcher` and `/model-router:research` use it. The Claude app keeps Opus or Fable for its own coordination (`intake.py decide --app`) and gets Inkling for T1. New `openclaude_runner.py`: Claude starts many OpenRouter agents at once through OpenClaude (`oc`): `fanout` runs several cards in parallel, one OpenClaude agent each, and `team` gives a GLM 5.3 lead an Agent tool whose agents are routed to their own OpenRouter models, both under the session budget (a PreToolUse hook gates the team) |

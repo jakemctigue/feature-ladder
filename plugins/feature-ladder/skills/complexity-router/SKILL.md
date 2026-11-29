@@ -1,6 +1,6 @@
 ---
 name: complexity-router
-description: Deterministic model/effort/provider selection for coding tasks (GLM 5.3 Flash or Haiku for T0, GLM or Sonnet Medium for T2, Sonnet High, Opus with an agreed design). Never picks Fable. Use before dispatching any implementation task.
+description: Deterministic model/effort/provider selection for coding tasks (GLM 5.3 Flash or Haiku for T0, Sonnet Medium for every T2 card, Sonnet High, Opus with an agreed design). Never picks Fable. Use before dispatching any implementation task.
 ---
 
 # Complexity router
@@ -23,8 +23,8 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/complexity-router/scripts/route.py '{
 }'
 ```
 
-Output includes `agent`, `model`, `effort`, `provider` (`glm` for T0 and
-implementer/medium with score <= 6, else `claude`), `size` (from the score
+Output includes `agent`, `model`, `effort`, `provider` (`glm` for T0,
+`inkling` for T1, else `claude`: every implementer card runs on Claude), `size` (from the score
 alone) and `design_first` (one design step before the worker). `intake.py card`
 turns `provider: glm` into an external OpenRouter runner when it is set up.
 Spawn exactly what it returns:

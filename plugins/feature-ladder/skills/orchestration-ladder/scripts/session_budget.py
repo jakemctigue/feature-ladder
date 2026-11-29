@@ -19,18 +19,21 @@ of silently meaning "no budget".
 In the same round the user picks the session's orchestrator, the model the
 coordinator runs on:
 
-    glm   = GLM 5.3 (the full model, not Flash) through OpenRouter: the
-            coordinator runs in a child `claude -p` session that
-            external_coordinator.py starts, billed to OpenRouter credits
-    fable = Fable 5.2 (a Claude subagent)
-    opus  = Opus 5.5 at xhigh effort (a Claude subagent): not asked any more;
-            `--orchestrator opus`, the Claude app, and the automatic fallback
-            when OpenRouter cannot run the GLM coordinator
+    opus  = Opus 5.5 at xhigh effort (a Claude subagent): the default, asked
+            first and recommended; also the Claude app, and the automatic
+            fallback when OpenRouter cannot run a GLM coordinator that was
+            asked for
+    glm   = GLM 5.3 (the full model, not Flash) through OpenRouter: only when
+            asked for (`--orchestrator glm` or the answer); the coordinator
+            runs in a child `claude -p` session that external_coordinator.py
+            starts, billed to OpenRouter credits
+    fable = Fable 5.2 (a Claude subagent), only when the user picks it
 
 It is asked once per coding session, up front, beside the budget. A run
 started with `--orchestrator glm|fable|opus` answers it in advance. Nothing
-picks Fable on its own: with no answer (--auto) the coordinator runs on GLM
-5.3, and a coordinator spawn on Fable is denied unless the user chose Fable.
+picks Fable or GLM on its own: with no answer (--auto) the coordinator runs on
+Opus 5.5 xhigh, and a coordinator spawn on Fable is denied unless the user
+chose Fable.
 
 As a PreToolUse hook on Agent/Task it denies a spawn when:
   - the session budget is spent;
@@ -95,22 +98,23 @@ ORCHESTRATORS = {
     "glm": {"label": "GLM 5.3", "model": "glm", "model_id": "z-ai/glm-5.3", "effort": "medium",
             "runner": "openrouter",
             "description": "GLM 5.3 (full, not Flash) runs the coordinator through OpenRouter, billed to "
-                           "OpenRouter credits. Used when nothing is picked."},
+                           "OpenRouter credits. Only when you pick it."},
     "fable": {"label": "Fable 5.2", "model": "fable", "model_id": "claude-fable-5-2", "effort": "medium",
               "runner": "subagent",
               "description": "Fable 5.2 runs the coordinator. Only ever used when you pick it here."},
     "opus": {"label": "Opus 5.5 xhigh", "model": "opus", "model_id": "claude-opus-5-5", "effort": "xhigh",
              "runner": "subagent",
-             "description": "Opus 5.5 at xhigh effort runs the coordinator, on the Claude plan."},
+             "description": "Opus 5.5 at xhigh effort runs the coordinator, on the Claude plan. "
+                            "Used when nothing is picked."},
 }
-DEFAULT_ORCHESTRATOR = "glm"  # never Fable unless the user said so
-# What the up-front question offers. Claude Code: GLM 5.3 or Fable (Opus stays
-# reachable with --orchestrator opus and is the fallback when OpenRouter cannot
-# run GLM). The Claude app cannot hand coordination to another model (the
-# conversation is the orchestrator), so it keeps asking Opus or Fable.
-ASKED = ("glm", "fable")
+DEFAULT_ORCHESTRATOR = "opus"  # never Fable or GLM unless the user said so
+# What the up-front question offers. Claude Code: Opus 5.5 xhigh first
+# (recommended), then GLM 5.3 and Fable 5.2. The Claude app cannot hand
+# coordination to another model (the conversation is the orchestrator), so it
+# keeps asking Opus or Fable.
+ASKED = ("opus", "glm", "fable")
 ASKED_APP = ("opus", "fable")
-FALLBACK_ORCHESTRATOR = "opus"  # when GLM cannot run (no CLI, no key, OpenRouter refused)
+FALLBACK_ORCHESTRATOR = "opus"  # when a GLM coordinator cannot run (no CLI, no key, OpenRouter refused)
 
 
 def now():
@@ -185,7 +189,7 @@ def orchestrator(root, override=None):
     """Which model coordinates this session. `override` is a run's
     --orchestrator switch; otherwise the user's answer to the up-front
     question, stored in session.json. `chosen` is False until one of those
-    exists: the fallback is then Opus xhigh, never Fable."""
+    exists: the default is then Opus xhigh, never Fable or GLM."""
     key, source = orchestrator_key(override), "switch"
     if override and key is None:
         raise ValueError(f"orchestrator must be one of {sorted(ORCHESTRATORS)}")
@@ -270,8 +274,8 @@ def _check(root, agent, model, via):
         if orchestrator(root, run_pick)["key"] != "fable":
             return False, ("feature-ladder: the coordinator runs on Fable only when the user picked Fable 5.2 "
                            "as the orchestrator (the up-front question, or --orchestrator fable on this "
-                           "run). Hand it to external_coordinator.py (GLM 5.3), or dispatch it with model "
-                           "opus, effort xhigh when OpenRouter is unavailable.")
+                           "run). Dispatch it with model opus, effort xhigh (or, when the user asked for "
+                           "GLM 5.3, hand it to external_coordinator.py).")
     if agent in NOT_COUNTED:
         return True, ""
     sess = load(root)

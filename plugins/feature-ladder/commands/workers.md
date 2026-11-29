@@ -9,8 +9,8 @@ Arguments: $ARGUMENTS
 - `jev`: write `{"workers": "auto", "openrouter": {"preset": "jev"}}`
   (cheap cards go to `typesafe/jev-router`, which picks a model and effort per
   request at that model's price; the token ledger shows what each card cost)
-- `claude`: write `{"workers": "claude"}` (the GLM tier off; cheap cards run
-  as Haiku / Sonnet-medium subagents)
+- `claude`: write `{"workers": "claude"}` (the GLM tier off; mechanic and
+  evidence cards run as Haiku subagents)
 
 into `~/.claude/feature-ladder/providers.json` (create the folder; merge into
 the file if it exists, keeping other keys). `openrouter` is accepted as a
@@ -42,13 +42,13 @@ one line (install the Claude CLI, put `OPENROUTER_API_KEY` in Google Secret
 Manager or the environment). Do not change any other setting.
 
 Which cards go to OpenRouter: the router's `provider: glm` cards - every
-`mechanic` card and `implementer` cards at medium effort with a score of 6 or
-less (T0 and small T2) - and its `provider: inkling` cards, the T1 evidence
+`mechanic` card (T0, score 0-3) - and its `provider: inkling` cards, the T1 evidence
 collector, on Thinking Machines' Inkling family (the budget level picks which: Inkling 2 Small by default, `"budget": "high"` in providers.json for the full Inkling; the
 `evidence-collector` model, kept in the jev preset too). Everything else runs
-on Claude: Sonnet medium is the default implementation rung. Without the CLI
-or a key, these cards run as Claude subagents (Haiku for T1) and the card says
-why. The GLM 5.3 orchestrator uses the same key:
+on Claude: every `implementer` card, small ones included, runs on Sonnet
+medium. Without the CLI or a key, these cards run as Claude subagents (Haiku)
+and the card says why. A GLM 5.3 orchestrator (only when asked for with
+`--orchestrator glm`; Opus 5.5 xhigh is the default) uses the same key:
 `python3 "${CLAUDE_PLUGIN_ROOT}/skills/orchestration-ladder/scripts/external_coordinator.py" check --probe`
 checks it, and an `"orchestrator"` block in `providers.json` may change its
 model or limits. Several OpenRouter agents at once go through OpenClaude
