@@ -288,6 +288,17 @@
       "type": "file"
     },
     {
+      "bom-ref": "file:plugins/feature-ladder/skills/orchestration-ladder/scripts/run_cards.py",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ea6e1726a8f8b64bcfa019de749852d7c4c521142b711941ec141708c9b463e0"
+        }
+      ],
+      "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/run_cards.py",
+      "type": "file"
+    },
+    {
       "bom-ref": "file:plugins/feature-ladder/skills/orchestration-ladder/scripts/session_budget.py",
       "hashes": [
         {

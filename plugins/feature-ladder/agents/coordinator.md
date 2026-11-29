@@ -122,22 +122,12 @@ the design.
    is git-ignored and outside every card's Scope, so the report never shows
    up in a worker's diff): goal, the intake summary, the card(s) and their
    confidence lines.
-3. **Dispatch** by the route's `runner`. The route's `max_turns` goes on the worker's `Bounds:` line and on `--max-turns` for dispatched and external workers:
-   - `"kind": "external"` (the GLM tier, T0 and small T2; with `--no-bs` the
-     Silk tier, which also takes implementer/medium cards up to score 14): write the card to
-     `card_file`, then run `command` with the Bash tool's
-     `run_in_background: true`: a card can take longer than the 600000 ms a
-     foreground Bash call is allowed, and a call cut off at that limit leaves
-     the worker running with no packet. You are notified when it exits; do
-     not poll. (A timeout above 600000 ms is not accepted by the tool.) Its stdout
-     is the Evidence Packet plus an `external worker:` line. Exit 3 (the provider
-     unavailable, a rejected key, no credits, or the model and its fallback
-     both busy; the budget slot is given back): dispatch the same card as the subagent below. Exit 1: the worker
-     failed or timed out without a usable packet; the packet says `partial`
-     and quotes the error, so treat it like a failed check. Exit 4: the
-     session budget is spent; close as `partial`.
-   - `"kind": "subagent"`: `Agent(subagent_type="feature-ladder:<agent>", model="<model>", effort="<effort>", prompt="<Task Card>")`.
-   Two M cards go out in one message.
+2b. **Plan and run.** Write `.feature-ladder/runs/<slug>/plan.json`:
+   `{"base": <base_sha>, "cards": [{"id", "card_file", "runner", "agent", "score", "size", "max_turns", "no_bs", "checks", "scope"}]}`
+   (`runner` is "external" when the route's `runner.kind` is external, else "plan"). Run
+   `python3 ${CLAUDE_PLUGIN_ROOT}/skills/orchestration-ladder/scripts/run_cards.py run --plan <that file>`
+   ONCE with the Bash tool's `run_in_background: true`, end the turn's work there, and when notified read only its JSON. `accepted` needs nothing more. A `failed` card goes one band up once (GLM -> Sonnet medium -> Sonnet high): a new card and a new one-card plan; after that close as `partial`. Exit 4: close as `partial`.
+3. **Dispatch** is what run_cards.py does, by the route's `runner`; its `max_turns` goes on the card's `Bounds:` line and in the plan. You dispatch yourself only a design step or the integrator: `Agent(subagent_type="feature-ladder:<agent>", model="<model>", effort="<effort>", prompt="<Task Card>")`.
 4. **Integrate, only when two or more different coding agents wrote code for
    this feature** (a GLM mechanic plus a Sonnet implementer, two cards on
    different providers, a Jev card plus an Opus card). One worker's work
@@ -155,18 +145,7 @@ the design.
    (it fixed seams). Verify.py checks it like any worker (step 5); a verify
    failure uses the normal re-dispatch/escalation path. The spawn hook
    allows the integrator once, after two coding agents.
-5. **Verify with no model:**
-   ```
-   python3 ${CLAUDE_PLUGIN_ROOT}/skills/orchestration-ladder/scripts/verify.py run --id <task-id> --base <base_sha from .feature-ladder/run.json> --check "<cmd>" ... --scope <card scope> ... --changed <files from the packet's Changed: line> ...
-   ```
-   `--base` is the commit the run started from (`base_sha` in run.json), so
-   files a worker already committed still count as changed; without it they
-   are reported as claimed but unchanged. When two cards ran in the same
-   checkout, verify once with every card's Scope and Changed files together.
-   Exit 0: accepted. Exit 1: re-dispatch once with the failure in the card; a
-   second failure goes one band up once (GLM -> Sonnet medium -> Sonnet high);
-   after that, close as `partial`. Exit 2: bounce the packet to its worker
-   with the summary. Do not re-read the diff yourself.
+5. **Verify** is run_cards.py's too (`verify.py run`, no model, `--base` = `base_sha` from run.json). Exit 0 accepted; 1 a check failed; 2 a file outside Scope or a wrong `Changed:` claim. After the integrator, run it yourself with `--check`, `--scope` and `--changed` for every card. Do not re-read the diff.
 6. **Accept, merge and close.** Append to that FEATURE-REPORT.md: what changed,
    the checks that passed, the confidence line(s), assumptions, anything
    unverified, "Review: pending" (the output of
