@@ -228,8 +228,8 @@
         "effort": "medium",
         "hard_flags": [],
         "model": "sonnet",
-        "provider": "glm",
-        "rung": "T2 GLM Flash / Sonnet Medium - small bounded coding",
+        "provider": "claude",
+        "rung": "T2 Sonnet Medium - small bounded coding",
         "score": 4,
         "size": "S"
       },
@@ -240,7 +240,7 @@
         "no_tests": true,
         "public_api": true
       },
-      "name": "code-band-4-6-small-glm-eligible"
+      "name": "code-band-4-6-small-sonnet-medium"
     },
     {
       "budget": {
@@ -262,8 +262,8 @@
         "effort": "medium",
         "hard_flags": [],
         "model": "sonnet",
-        "provider": "glm",
-        "rung": "T2 GLM Flash / Sonnet Medium - small bounded coding",
+        "provider": "claude",
+        "rung": "T2 Sonnet Medium - small bounded coding",
         "score": 6,
         "size": "S"
       },
@@ -312,7 +312,7 @@
         "no_tests": true,
         "security": true
       },
-      "name": "code-band-7-14-lower-boundary-leaves-glm"
+      "name": "code-band-7-14-lower-boundary"
     },
     {
       "budget": {
@@ -618,8 +618,8 @@
           "whole-app blast radius"
         ],
         "model": "sonnet",
-        "provider": "glm",
-        "rung": "T2 GLM Flash / Sonnet Medium - small bounded coding",
+        "provider": "claude",
+        "rung": "T2 Sonnet Medium - small bounded coding",
         "score": 6,
         "size": "S"
       },
@@ -712,8 +712,8 @@
         "effort": "medium",
         "hard_flags": [],
         "model": "sonnet",
-        "provider": "glm",
-        "rung": "T2 GLM Flash / Sonnet Medium - small bounded coding",
+        "provider": "claude",
+        "rung": "T2 Sonnet Medium - small bounded coding",
         "score": 5,
         "size": "S"
       },

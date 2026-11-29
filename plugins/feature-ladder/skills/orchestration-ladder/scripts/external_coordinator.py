@@ -2,7 +2,9 @@
 """
 feature-ladder external coordinator: run the coordinator rung on GLM 5.3 (the
 full model, not Flash) through OpenRouter, and dispatch the Claude subagents it
-routes to on the user's own Claude sign-in.
+routes to on the user's own Claude sign-in. Only when the user asked for GLM
+(`--orchestrator glm` or the up-front question): the default coordinator is an
+Opus 5.5 xhigh subagent.
 
 Why: in a small feature most of the cost was the coordinator (an Opus 5.5
 xhigh subagent re-reading its whole context every turn), not the worker that

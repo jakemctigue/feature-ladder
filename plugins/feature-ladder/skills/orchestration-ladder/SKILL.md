@@ -21,11 +21,11 @@ coordinator's judgment.
 | I | `scoper` | sonnet / medium | Intake before anything is delegated: every router variable with evidence, the decisions to ask |
 | T0 | `mechanic` | GLM 5.3 Flash (OpenRouter), else haiku / low | Mechanical patches, docs drafts, fixtures; at most one per feature |
 | T1 | `evidence-collector` | Inkling (OpenRouter, read only), else haiku / medium | Collect sources, extract claims |
-| T2 | `implementer` | GLM 5.3 Flash for score <= 6, else **sonnet / medium** | Bounded coding and its tests: the default rung |
+| T2 | `implementer` | **sonnet / medium**, every score 4-14 | Bounded coding and its tests: the default rung |
 | T3 | `implementer` | sonnet / high | Bounded coding, harder |
 | T4-T5 | `senior-implementer` | opus / medium or high | Difficult implementation under an agreed design |
 | D | `domain-expert(-high)` | opus / medium or high | One design step, only on a hard flag |
-| C | `coordinator` | GLM 5.3 through OpenRouter (`external_coordinator.py`), or fable when the user picked Fable 5.2 up front; opus / xhigh as the fallback | Confidence, card, dispatch, verify.py, accept, merge: 12-24 turns |
+| C | `coordinator` | opus / xhigh by default; GLM 5.3 through OpenRouter (`external_coordinator.py`) or fable only when the user picked it up front | Confidence, card, dispatch, verify.py, accept, merge: 12-24 turns |
 | FI | `integrator` | fable / medium | Once per feature, only after two or more different coding agents wrote code; coding tools (Read, Edit, Write, Bash, Glob, Grep) to reconcile seams, plus superpowers skills |
 | F-Low/High/Extra/Ultra | `second-opinion`, `deep-verifier`, `architect-escalation`, `ultra-investigator` | fable | Only with `--second-opinion`, `--escalate`, `--ultra` |
 | X | `codex-reviewer` | haiku / low driving OpenAI Codex | Only at `/model-router:wrap --review` |
@@ -41,7 +41,7 @@ coordinator's judgment.
                  confidence.py card: proceed, or
                  reshard into smaller cards -> one Task Card each
                  (intake.py card: route + skills)
-  2. worker      GLM or Sonnet medium does the change and its tests
+  2. worker      Sonnet medium does the change and its tests
   3. integrator  Fable, ONLY if >= 2 different coding agents wrote code:
                  finds the seams, integrates them itself, returns an Evidence Packet
   4. coordinator verify.py re-runs the checks (no model), queues memory
@@ -56,11 +56,11 @@ coordinator's judgment.
 ## Budgets (binding, enforced)
 
 **Orchestrator**: asked once per coding session, first, and stored in
-`.feature-ladder/session.json`: GLM 5.3 (the full model, through OpenRouter)
-or Fable 5.2 runs the coordinator. `--orchestrator glm|fable|opus` answers it
-for one run without asking; with no answer it is GLM 5.3. Opus 5.5 xhigh
-takes GLM's place in the question when OpenRouter is not set up, and is the
-fallback when `external_coordinator.py run` exits 3. The GLM coordinator is a
+`.feature-ladder/session.json`: Opus 5.5 xhigh (recommended), GLM 5.3 (the
+full model, through OpenRouter) or Fable 5.2 runs the coordinator.
+`--orchestrator glm|fable|opus` answers it for one run without asking; with no
+answer it is Opus 5.5 xhigh. Opus is also the fallback when a GLM run's
+`external_coordinator.py run` exits 3. The GLM coordinator is a
 child `claude -p` on OpenRouter with no Agent tool; the Claude rungs it routes
 to go through `external_coordinator.py dispatch` on the user's own sign-in,
 under the same budget and spawn rules (`session_budget.check`). The spawn hook

@@ -1,15 +1,16 @@
-"""Tests for --no-bs: the cheap tier on Silk Compute, only when the run asked for it.
+"""Tests for --no-bs: the mechanic tier on Silk Compute, only when the run asked for it.
 
 - Off by default; on only for an active run whose switches carry no_bs (or
   FEATURE_LADDER_NO_BS=1), never from a saved providers.json preset.
-- Each tier gets a capable Silk model: DeepSeek V4.1 Flash 1017 Fast for T0,
-  DeepSeek V4.1 Flash 1017 for small T2, Kimi K3.1 Pro for the intermediate T2
-  band (score 7-14); T3 and up stay on Claude.
+- Silk is capped at the same tier as OpenRouter: DeepSeek V4.1 Flash 1017 Fast
+  for T0 mechanic cards, nothing else. Every implementer card (small, medium or
+  high) stays on Claude, with or without --no-bs; an explicit --model still works.
 - The key comes from SILK_API_KEY, else the repo's .env; cost from /v1/balance.
 - A model that is busy before doing any work hands the card to its fallback once;
   both busy means exit 3, so the card runs on its Claude rung. An account-wide
   concurrent_request_limit first retries the same model after a short wait.
-- T3 and up (implementer-high) have no Silk model; the cost is never negative.
+- A card with no Silk model (implementer, implementer-high) exits 3; the cost is
+  never negative.
 
 Run from the repo root:  python3 -m unittest discover -s plugins/feature-ladder/tests
 """
@@ -40,10 +41,9 @@ import session_budget  # noqa: E402
 os.environ["FEATURE_LADDER_RECALL"] = "off"
 os.environ.pop("FEATURE_LADDER_BUDGET", None)
 
-KIMI = "kimi-k3.1-pro-uncensored"
-DS = "deepseek-v4.1-flash-1017-uncensored"
+KIMI = "kimi-k3.1-pro-uncensored"  # no longer a default route: only an explicit --model names it
 DS_FAST = "deepseek-v4.1-flash-1017-fast-uncensored"
-HY4 = "hy4-uncensored"
+GLM_FLASH = "glm-5.3-flash-uncensored"  # DS_FAST's busy fallback
 CARD = "TASK T1: wire the map name\nScope: a.py\nDone when: pytest\n"
 GOOD = json.dumps({"type": "result", "num_turns": 3, "usage": {},
                    "result": "TASK T1 - done\nChanged: a.py\nRetained: none - n/a"})
@@ -99,7 +99,8 @@ class Switch(Temp):
         self.assertTrue(cfg["no_bs"])
         self.assertEqual(p["base_url"], "https://api.silkcompute.com")
         self.assertEqual(p["key_env"], "SILK_API_KEY")
-        self.assertEqual(p["models"]["implementer-mid"], KIMI)
+        self.assertEqual(p["models"], {"mechanic": DS_FAST})  # the mechanic tier only
+        self.assertNotIn("reach", p)
 
     def test_a_finished_run_does_not_keep_it(self):
         self.assertFalse(ew.load_config(str(self.repo(switches=["no_bs"], active=False)))["no_bs"])
@@ -113,8 +114,8 @@ class Switch(Temp):
                                                          "silk": {"models": {"mechanic": "glm-5.3-flash-uncensored"}}})
         p = ew.load_config(str(root))["openrouter"]
         self.assertEqual(p["timeout"], 540)
-        self.assertEqual(p["models"]["mechanic"], "glm-5.3-flash-uncensored")
-        self.assertEqual(p["models"]["implementer-mid"], KIMI)
+        self.assertEqual(p["models"]["mechanic"], GLM_FLASH)
+        self.assertNotIn("implementer-mid", p["models"])
 
     def test_workers_claude_gives_way_to_the_explicit_switch(self):
         root = self.repo(switches=["no_bs"], providers={"workers": "claude"})
@@ -125,41 +126,48 @@ class Tiers(Temp):
     def cfg(self):
         return ew.load_config(str(self.repo(switches=["no_bs"])))
 
-    def test_each_tier_gets_its_capable_model(self):
+    def test_only_the_mechanic_tier_has_a_silk_model(self):
         cfg = self.cfg()
         self.assertEqual(ew.model_for(cfg, "mechanic", score=2), DS_FAST)
-        self.assertEqual(ew.model_for(cfg, "implementer", "medium", score=5), DS)
-        self.assertEqual(ew.model_for(cfg, "implementer", "medium", score=7), KIMI)
-        self.assertEqual(ew.model_for(cfg, "implementer", "medium", score="14"), KIMI)
-        self.assertEqual(ew.model_for(cfg, "implementer", "medium"), DS)  # no score: the small tier
+        for score in (4, 5, 6, 7, "14", None):
+            self.assertIsNone(ew.model_for(cfg, "implementer", "medium", score=score), score)
+        self.assertIsNone(ew.model_for(cfg, "implementer", "high", score=16))
+        self.assertIsNone(ew.model_for(cfg, "evidence-collector"))  # Silk never had a T1 model: Haiku
 
-    def test_the_intermediate_band_is_taken_and_t3_stays_on_claude(self):
+    def test_silk_takes_mechanic_cards_and_no_implementer_card(self):
         cfg = self.cfg()
-        route = {"agent": "implementer", "effort": "medium", "provider": "claude"}
-        self.assertTrue(ew.takes(cfg, dict(route, score=10)))
-        self.assertFalse(ew.takes(cfg, dict(route, score=15)))
+        for score in (4, 6, 7, 10, 14):
+            route = {"agent": "implementer", "effort": "medium", "provider": "claude", "score": score}
+            self.assertFalse(ew.takes(cfg, route), score)
         self.assertFalse(ew.takes(cfg, {"agent": "implementer", "effort": "high", "provider": "claude", "score": 16}))
         self.assertFalse(ew.takes(cfg, {"agent": "senior-implementer", "effort": "medium", "provider": "claude",
                                         "score": 9}))
         self.assertTrue(ew.takes(cfg, {"agent": "mechanic", "effort": "low", "provider": "glm", "score": 1}))
+        self.assertFalse(ew.takes(cfg, {"agent": "evidence-collector", "effort": "medium", "provider": "inkling"}))
 
-    def test_without_the_switch_the_glm_tier_is_unchanged(self):
+    def test_without_the_switch_openrouter_takes_mechanic_and_evidence_only(self):
         cfg = ew.load_config(str(self.repo()))
-        self.assertFalse(ew.takes(cfg, {"agent": "implementer", "effort": "medium", "provider": "claude", "score": 10}))
+        for score in (4, 6, 10):
+            self.assertFalse(ew.takes(cfg, {"agent": "implementer", "effort": "medium", "provider": "claude",
+                                            "score": score}), score)
+        self.assertTrue(ew.takes(cfg, {"agent": "mechanic", "effort": "low", "provider": "glm", "score": 1}))
+        self.assertTrue(ew.takes(cfg, {"agent": "evidence-collector", "effort": "medium", "provider": "inkling"}))
+        # An explicit run of an implementer card on OpenRouter still finds its model.
         self.assertEqual(ew.model_for(cfg, "implementer", "medium", score=10), "z-ai/glm-5.3-flash:nitro")
 
     def test_busy_fallbacks_are_capable_models(self):
         cfg = self.cfg()
-        self.assertEqual(ew.fallback_for(cfg, KIMI), HY4)
-        self.assertEqual(ew.fallback_for(cfg, DS), HY4)
-        self.assertEqual(ew.fallback_for(cfg, DS_FAST), "glm-5.3-flash-uncensored")
-        self.assertNotIn("glm-5.3-uncensored", json.dumps(cfg["openrouter"]))  # text only, and Hy4 matches it
+        self.assertEqual(cfg["openrouter"]["fallbacks"], {DS_FAST: GLM_FLASH})
+        self.assertEqual(ew.fallback_for(cfg, DS_FAST), GLM_FLASH)
+        self.assertNotIn("glm-5.3-uncensored", json.dumps(cfg["openrouter"]))  # text only
+        self.assertNotIn("kimi", json.dumps(cfg["openrouter"]).lower())
+        self.assertNotIn("hy4", json.dumps(cfg["openrouter"]).lower())
 
     def test_child_env_sets_the_window_instead_of_a_1m_model_id(self):
         cfg = self.cfg()
-        env = ew.child_env(cfg, "k", KIMI)
+        env = ew.child_env(cfg, "k", DS_FAST)
         self.assertEqual(env["ANTHROPIC_BASE_URL"], "https://api.silkcompute.com")
-        self.assertEqual(env["ANTHROPIC_MODEL"], KIMI)
+        self.assertEqual(env["ANTHROPIC_MODEL"], DS_FAST)
         self.assertEqual(env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "1048576")
         self.assertEqual(env["ANTHROPIC_AUTH_TOKEN"], "k")
 
@@ -178,16 +186,21 @@ class AppCard(Temp):
     `intake.py card --no-bs` and on the runner command that card prints."""
     TASK = {"id": "T1", "kind": "code", "files": 6, "loc": 400, "modules": 2, "public_api": True,
             "paths": ["a.py"], "text": "wire the map name"}  # implementer/medium, score 7
+    MECHANIC = {"id": "T1", "kind": "code", "files": 1, "loc": 20, "paths": ["a.py"],
+                "text": "rename the constant"}  # mechanic, score 0
+    SMALL = {"id": "T1", "kind": "code", "files": 3, "loc": 100, "modules": 2, "public_api": True, "no_tests": True,
+             "paths": ["a.py"], "text": "add a flag"}  # implementer/medium, score 5 (6 with new_dependency)
+    KEYS = {"SILK_API_KEY": "sk-test-key", "OPENROUTER_API_KEY": "or-test-key"}
 
-    def card(self, root, *flags):
+    def card(self, root, *flags, task=None, env=None):
         out = io.StringIO()
         cwd = os.getcwd()
         os.chdir(root)
         try:
             with mock.patch.object(ew, "claude_bin", return_value="claude"), \
-                    mock.patch.dict(os.environ, {"SILK_API_KEY": "sk-test-key"}), \
+                    mock.patch.dict(os.environ, env if env is not None else {"SILK_API_KEY": "sk-test-key"}), \
                     contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-                code = intake.main(["card", *flags, json.dumps(self.TASK)])
+                code = intake.main(["card", *flags, json.dumps(task or self.TASK)])
         finally:
             os.chdir(cwd)
         self.assertEqual(code, 0)
@@ -198,23 +211,48 @@ class AppCard(Temp):
         (root / ".git").mkdir()
         return root
 
-    def test_card_no_bs_routes_to_silk_without_a_run_file(self):
-        r = self.card(self.bare_repo(), "--no-bs")
-        self.assertEqual((r["agent"], r["effort"], r["score"]), ("implementer", "medium", 7))
+    def test_card_no_bs_routes_a_mechanic_card_to_silk_without_a_run_file(self):
+        r = self.card(self.bare_repo(), "--no-bs", task=self.MECHANIC)
+        self.assertEqual((r["agent"], r["effort"], r["provider"]), ("mechanic", "low", "glm"))
         runner = r["runner"]
-        self.assertEqual((runner["kind"], runner["provider"], runner["model"]), ("external", "silk", KIMI))
-        self.assertEqual(runner["fallback"], HY4)
-        self.assertTrue(runner["command"].endswith("--score 7 --no-bs --max-turns 30"), runner["command"])
+        self.assertEqual((runner["kind"], runner["provider"], runner["model"]), ("external", "silk", DS_FAST))
+        self.assertEqual(runner["fallback"], GLM_FLASH)
+        self.assertTrue(runner["command"].endswith("--score 0 --no-bs --max-turns 30"), runner["command"])
+
+    def test_card_no_bs_keeps_an_implementer_card_on_a_claude_subagent(self):
+        # Score 7 used to go to Silk (Kimi K3.1 Pro); no implementer card does now, even with the key present.
+        r = self.card(self.bare_repo(), "--no-bs")
+        self.assertEqual((r["agent"], r["effort"], r["score"], r["provider"]), ("implementer", "medium", 7, "claude"))
+        self.assertEqual(r["runner"], {"kind": "subagent"})
+
+    def test_with_both_keys_present_only_the_mechanic_card_goes_outside(self):
+        # OpenRouter takes the mechanic card ...
+        r = self.card(self.bare_repo(), task=self.MECHANIC, env=self.KEYS)
+        self.assertEqual((r["runner"]["kind"], r["runner"]["provider"]), ("external", "openrouter"))
+        self.assertEqual(r["runner"]["model"], "z-ai/glm-5.3-flash:nitro")
+        # ... Silk takes it under --no-bs ...
+        r = self.card(self.bare_repo(), "--no-bs", task=self.MECHANIC, env=self.KEYS)
+        self.assertEqual((r["runner"]["kind"], r["runner"]["provider"], r["runner"]["model"]),
+                         ("external", "silk", DS_FAST))
+        # ... and no implementer card moves, small or medium, with or without --no-bs.
+        for task, score in ((self.SMALL, 5), (dict(self.SMALL, new_dependency=True), 6), (self.TASK, 7)):
+            for flags in ((), ("--no-bs",)):
+                r = self.card(self.bare_repo(), *flags, task=task, env=self.KEYS)
+                self.assertEqual((r["agent"], r["effort"], r["provider"], r["score"]),
+                                 ("implementer", "medium", "claude", score), flags)
+                self.assertEqual(r["runner"], {"kind": "subagent"}, (score, flags))
 
     def test_card_without_the_flag_stays_off_silk(self):
-        r = self.card(self.bare_repo())
-        self.assertNotEqual(r["runner"].get("provider"), "silk")
-        self.assertNotIn("--no-bs", r["runner"].get("command", ""))
+        for task in (self.TASK, self.MECHANIC):
+            r = self.card(self.bare_repo(), task=task)
+            self.assertNotEqual(r["runner"].get("provider"), "silk")
+            self.assertNotIn("--no-bs", r["runner"].get("command", ""))
 
     def test_a_no_bs_run_file_puts_the_flag_on_the_command_too(self):
-        r = self.card(self.repo(switches=["no_bs"]))
-        self.assertEqual(r["runner"]["model"], KIMI)
+        r = self.card(self.repo(switches=["no_bs"]), task=self.MECHANIC)
+        self.assertEqual(r["runner"]["model"], DS_FAST)
         self.assertTrue(r["runner"]["command"].endswith("--no-bs --max-turns 30"), r["runner"]["command"])
+        self.assertEqual(self.card(self.repo(switches=["no_bs"]))["runner"], {"kind": "subagent"})
 
     def test_run_accepts_no_bs(self):
         args = ew.parse(["--card", "c.md", "--id", "T1", "--no-bs", "--score", "7"])
@@ -263,7 +301,7 @@ class Run(Temp):
         super().setUp()
         self.waits = []
 
-    def drive(self, children, args=None, usage=None, key="k", switches=("no_bs",)):
+    def drive(self, children, args=None, usage=None, key="k", switches=("no_bs",), rung="mechanic"):
         root = self.repo(switches=list(switches))
         card = root / "card.md"
         card.write_text(CARD, encoding="utf-8")
@@ -283,95 +321,103 @@ class Run(Temp):
                 mock.patch.object(session_budget, "check", return_value=(True, "")), \
                 mock.patch.object(session_budget, "status", return_value={"left": 2, "max": 4}), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-            code = ew.run({"--card": str(card), "--id": "T1", "--cwd": str(root), "--rung": "implementer",
+            code = ew.run({"--card": str(card), "--id": "T1", "--cwd": str(root), "--rung": rung,
                            **(args or {})})
         rec = json.loads((root / ".feature-ladder" / "evidence" / "T1-external.json").read_text(encoding="utf-8"))
         return code, seen, rec, out.getvalue()
 
-    def test_an_intermediate_card_runs_on_kimi_via_silk(self):
-        code, seen, rec, out = self.drive([(0, GOOD, "")], {"--score": "9"})
-        self.assertEqual((code, seen), (0, [KIMI]))
-        self.assertEqual((rec["model"], rec["provider"], rec["no_bs"]), (KIMI, "Silk Compute", True))
-        self.assertIn(f"{KIMI} via Silk Compute", out)
+    def test_a_mechanic_card_runs_on_deepseek_fast_via_silk(self):
+        code, seen, rec, out = self.drive([(0, GOOD, "")], {"--score": "2"})
+        self.assertEqual((code, seen), (0, [DS_FAST]))
+        self.assertEqual((rec["model"], rec["provider"], rec["no_bs"]), (DS_FAST, "Silk Compute", True))
+        self.assertIn(f"{DS_FAST} via Silk Compute", out)
 
-    def test_the_run_flag_moves_a_card_to_silk_without_a_run_switch(self):
-        code, seen, rec, _ = self.drive([(0, GOOD, "")], {"--score": "9", "--no-bs": True}, switches=())
-        self.assertEqual((code, seen), (0, [KIMI]))
+    def test_the_run_flag_moves_a_mechanic_card_to_silk_without_a_run_switch(self):
+        code, seen, rec, _ = self.drive([(0, GOOD, "")], {"--score": "2", "--no-bs": True}, switches=())
+        self.assertEqual((code, seen), (0, [DS_FAST]))
         self.assertEqual((rec["provider"], rec["no_bs"]), ("Silk Compute", True))
 
     def test_a_busy_model_hands_the_card_to_its_fallback(self):
-        code, seen, rec, out = self.drive([BUSY, (0, GOOD, "")], {"--score": "9"})
-        self.assertEqual((code, seen), (0, [KIMI, HY4]))
-        self.assertEqual((rec["model"], rec["busy_models"]), (HY4, [KIMI]))
+        code, seen, rec, out = self.drive([BUSY, (0, GOOD, "")], {"--score": "2"})
+        self.assertEqual((code, seen), (0, [DS_FAST, GLM_FLASH]))
+        self.assertEqual((rec["model"], rec["busy_models"]), (GLM_FLASH, [DS_FAST]))
         self.assertIn("fallback", out)
 
     def test_both_busy_means_exit_3_so_the_card_runs_on_claude(self):
-        code, seen, rec, out = self.drive([BUSY, BUSY], {"--score": "5"})
-        self.assertEqual((code, seen), (3, [DS, HY4]))
+        code, seen, rec, out = self.drive([BUSY, BUSY], {"--score": "2"})
+        self.assertEqual((code, seen), (3, [DS_FAST, GLM_FLASH]))
         self.assertIn("TASK T1 - blocked", out)
 
     def test_busy_after_real_work_is_not_retried(self):
         worked = (1, json.dumps({"type": "result", "is_error": True, "num_turns": 6, "result": "API Error: 429"}), "")
-        code, seen, _, _ = self.drive([worked], {"--score": "9"})
-        self.assertEqual((code, seen), (1, [KIMI]))
+        code, seen, _, _ = self.drive([worked], {"--score": "2"})
+        self.assertEqual((code, seen), (1, [DS_FAST]))
 
     def test_a_pinned_model_gets_no_fallback(self):
-        code, seen, _, _ = self.drive([BUSY], {"--score": "9", "--model": KIMI})
-        self.assertEqual((code, seen), (3, [KIMI]))
+        code, seen, _, _ = self.drive([BUSY], {"--score": "2", "--model": DS_FAST})
+        self.assertEqual((code, seen), (3, [DS_FAST]))
 
     def test_a_concurrent_limit_retries_the_same_model_before_the_fallback(self):
-        code, seen, rec, _ = self.drive([LIMIT, LIMIT, (0, GOOD, "")], {"--score": "9"})
-        self.assertEqual((code, seen, self.waits), (0, [KIMI, KIMI, KIMI], [5, 10]))
-        self.assertEqual((rec["model"], rec["busy_models"]), (KIMI, []))
+        code, seen, rec, _ = self.drive([LIMIT, LIMIT, (0, GOOD, "")], {"--score": "2"})
+        self.assertEqual((code, seen, self.waits), (0, [DS_FAST, DS_FAST, DS_FAST], [5, 10]))
+        self.assertEqual((rec["model"], rec["busy_models"]), (DS_FAST, []))
 
     def test_a_still_busy_model_then_goes_down_the_chain_within_a_minute(self):
-        code, seen, rec, _ = self.drive([LIMIT] * 4 + [(0, GOOD, "")], {"--score": "9"})
-        self.assertEqual(seen, [KIMI] * 4 + [HY4])
-        self.assertEqual((code, rec["busy_models"]), (0, [KIMI]))
+        code, seen, rec, _ = self.drive([LIMIT] * 4 + [(0, GOOD, "")], {"--score": "2"})
+        self.assertEqual(seen, [DS_FAST] * 4 + [GLM_FLASH])
+        self.assertEqual((code, rec["busy_models"]), (0, [DS_FAST]))
         self.assertEqual(self.waits, [5, 10, 15])
         self.assertLess(sum(self.waits), 60)
 
     def test_retry_after_is_honoured_up_to_a_cap(self):
         hint = (1, "", "API Error: 429 concurrent_request_limit retry-after: 7")
         long = (1, "", "API Error: 429 concurrent_request_limit Retry-After: 300")
-        self.drive([hint, long, (0, GOOD, "")], {"--score": "9"})
+        self.drive([hint, long, (0, GOOD, "")], {"--score": "2"})
         self.assertEqual(self.waits, [7, ew.MAX_WAIT])
 
     def test_under_capacity_falls_back_at_once(self):
         cap = (1, "", 'API Error: 503 {"error":{"type":"under_capacity"}}')
-        code, seen, _, _ = self.drive([cap, (0, GOOD, "")], {"--score": "9"})
-        self.assertEqual((code, seen, self.waits), (0, [KIMI, HY4], []))
+        code, seen, _, _ = self.drive([cap, (0, GOOD, "")], {"--score": "2"})
+        self.assertEqual((code, seen, self.waits), (0, [DS_FAST, GLM_FLASH], []))
 
     def test_a_plain_rate_limit_falls_back_at_once(self):
-        code, seen, _, _ = self.drive([BUSY, (0, GOOD, "")], {"--score": "9"})
-        self.assertEqual((code, seen, self.waits), (0, [KIMI, HY4], []))
+        code, seen, _, _ = self.drive([BUSY, (0, GOOD, "")], {"--score": "2"})
+        self.assertEqual((code, seen, self.waits), (0, [DS_FAST, GLM_FLASH], []))
 
     def test_a_pinned_model_still_retries_a_concurrent_limit(self):
-        code, seen, _, _ = self.drive([LIMIT, (0, GOOD, "")], {"--score": "9", "--model": KIMI})
-        self.assertEqual((code, seen, self.waits), (0, [KIMI, KIMI], [5]))
+        code, seen, _, _ = self.drive([LIMIT, (0, GOOD, "")], {"--score": "2", "--model": DS_FAST})
+        self.assertEqual((code, seen, self.waits), (0, [DS_FAST, DS_FAST], [5]))
 
     def test_output_tokens_mean_work_was_done_so_nothing_is_retried(self):
         worked = (1, json.dumps({"type": "result", "is_error": True, "num_turns": 1,
                                  "usage": {"output_tokens": 40},
                                  "result": "API Error: 429 concurrent_request_limit"}), "")
-        code, seen, _, _ = self.drive([worked], {"--score": "9"})
-        self.assertEqual((code, seen, self.waits), (1, [KIMI], []))
+        code, seen, _, _ = self.drive([worked], {"--score": "2"})
+        self.assertEqual((code, seen, self.waits), (1, [DS_FAST], []))
 
-    def test_implementer_high_has_no_silk_model_and_exits_3(self):
+    def test_an_explicit_model_still_runs_an_implementer_card_on_silk(self):
+        # Only the defaults changed: a user who names a model on purpose still gets it.
+        code, seen, rec, _ = self.drive([(0, GOOD, "")], {"--score": "9", "--model": KIMI}, rung="implementer")
+        self.assertEqual((code, seen, rec["model"]), (0, [KIMI], KIMI))
+
+    def test_implementer_cards_have_no_silk_model_and_exit_3(self):
         cfg = ew.load_config(str(self.repo(switches=["no_bs"])))
         self.assertIsNone(ew.model_for(cfg, "implementer", "high", score=16))
+        self.assertIsNone(ew.model_for(cfg, "implementer", "medium", score=9))
         self.assertNotIn("implementer-high", cfg["openrouter"]["models"])
-        out = io.StringIO()
-        root = self.repo(switches=["no_bs"])
-        card = root / "card.md"
-        card.write_text(CARD, encoding="utf-8")
-        with mock.patch.object(ew, "claude_bin", return_value="claude"), \
-                mock.patch.object(ew, "get_key", return_value=("k", "test")), \
-                mock.patch.object(ew, "_spawn", side_effect=AssertionError("must not spawn"), create=True), \
-                contextlib.redirect_stdout(out):
-            code = ew.run({"--card": str(card), "--id": "T1", "--cwd": str(root), "--rung": "implementer-high"})
-        self.assertEqual(code, 3)
-        self.assertIn("blocked", out.getvalue())
+        self.assertNotIn("implementer", cfg["openrouter"]["models"])
+        for rung in ("implementer-high", "implementer"):
+            out = io.StringIO()
+            root = self.repo(switches=["no_bs"])
+            card = root / "card.md"
+            card.write_text(CARD, encoding="utf-8")
+            with mock.patch.object(ew, "claude_bin", return_value="claude"), \
+                    mock.patch.object(ew, "get_key", return_value=("k", "test")), \
+                    mock.patch.object(ew, "_spawn", side_effect=AssertionError("must not spawn"), create=True), \
+                    contextlib.redirect_stdout(out):
+                code = ew.run({"--card": str(card), "--id": "T1", "--cwd": str(root), "--rung": rung})
+            self.assertEqual(code, 3, rung)
+            self.assertIn("blocked", out.getvalue())
 
     def test_openrouter_keeps_its_implementer_high_model(self):
         cfg = ew.load_config(str(self.repo()))
@@ -417,7 +463,7 @@ class Docs(Temp):
         self.assertNotIn("export FEATURE_LADDER_NO_BS", app)  # per card, never for the session
 
     def test_the_app_dispatches_by_runner_kind_not_provider(self):
-        # A --no-bs card scoring 7-14 keeps provider "claude" but runs external on Kimi.
+        # The runner (`runner.kind`) decides how a card runs; the provider only says where the router would send it.
         app = pf.all_refs()
         self.assertNotIn("When the route's `provider` is `glm` and `runner.kind`", app)
         self.assertIn("When the route's `runner.kind` is `external`", app)

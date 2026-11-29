@@ -100,39 +100,45 @@ class SilkLabels(unittest.TestCase):
     def test_brief_table_ids_match_external_worker_silk(self):
         self.assertEqual(brief.SILK_MODELS,
                          {t: external_worker.SILK["models"][t] for t in brief.SILK_MODELS})
-        self.assertEqual(brief.SILK_REACH, external_worker.SILK["reach"])
-        self.assertEqual(brief.SILK_MID_FROM, external_worker.SILK["mid_from"])
+        self.assertEqual(set(brief.SILK_MODELS), set(external_worker.SILK["models"]))  # the mechanic only, in both
+        self.assertEqual(set(brief.SILK_LABELS), set(brief.SILK_MODELS.values()))
 
     def test_no_bs_labels_by_tier(self):
         mechanic = router.route(fields(files=1, loc=20))   # score 3, T0, provider glm
-        small = router.route(fields())                     # score 5, small T2, glm
-        mid = router.route(fields(persistence=True))       # score 7, intermediate band
+        small = router.route(fields())                     # score 5, small T2, provider claude
+        mid = router.route(fields(persistence=True))       # score 7, T2
         high = router.route(fields(files=9, loc=400, modules=3, persistence=True, security=True))  # T3
         self.assertEqual(brief.silk_model(mechanic, True), "deepseek-v4.1-flash-1017-fast-uncensored")
-        self.assertEqual(brief.silk_model(small, True), "deepseek-v4.1-flash-1017-uncensored")
-        self.assertEqual(brief.silk_model(mid, True), "kimi-k3.1-pro-uncensored")
-        self.assertIsNone(brief.silk_model(high, True))    # implementer/high keeps its Claude rung
-        self.assertIsNone(brief.silk_model(mid, False))    # without --no-bs nothing changes
+        for r in (small, mid, high):
+            self.assertIsNone(brief.silk_model(r, True), r["rung"])    # every implementer card keeps its Claude rung
+        self.assertIsNone(brief.silk_model(mechanic, False))           # without --no-bs nothing changes
 
     def test_no_bs_uses_the_runner_model_the_intake_attached(self):
-        r = router.route(fields())
-        r["runner"] = {"kind": "external", "model": external_worker.SILK["models"]["implementer-mid"]}
-        self.assertEqual(brief.silk_model(r, True), "kimi-k3.1-pro-uncensored")
-        md = brief.make_brief(data(route=r, no_bs=True))
-        self.assertIn("Predicted rung: Kimi K3.1 Pro (Silk);", md)
+        r = router.route(fields(files=1, loc=20))
+        r["runner"] = {"kind": "external", "model": external_worker.SILK["models"]["mechanic"]}
+        self.assertEqual(brief.silk_model(r, True), "deepseek-v4.1-flash-1017-fast-uncensored")
+        md = brief.make_brief(data(fields=fields(files=1, loc=20), route=r, no_bs=True))
+        self.assertIn("Predicted rung: DeepSeek V4.1 Flash Fast (Silk);", md)
 
     def test_no_bs_changes_only_the_tier_labels(self):
-        r = router.route(fields(persistence=True))
-        plain = brief.make_brief(data(route=r)).splitlines()
-        silk = brief.make_brief(data(route=r, no_bs=True)).splitlines()
+        f = fields(files=1, loc=20)
+        r = router.route(f)
+        plain = brief.make_brief(data(fields=f, route=r)).splitlines()
+        silk = brief.make_brief(data(fields=f, route=r, no_bs=True)).splitlines()
         self.assertEqual(len(plain), len(silk))
         changed = [(a, b) for a, b in zip(plain, silk) if a != b]
         self.assertEqual(changed, [
-            ("| worker (implementer) | Sonnet medium | medium token cost | Claude plan |",
-             "| worker (implementer) | Kimi Pro (Silk) | medium token cost | Claude plan |"),
-            ("- Predicted rung: Sonnet medium (implementer); size S",
-             "- Predicted rung: Kimi K3.1 Pro (Silk); size S"),
+            ("| worker (mechanic) | GLM Flash | low token cost | OpenRouter credits |",
+             "| worker (mechanic) | DeepSeek Flash Fast (Silk) | low token cost | OpenRouter credits |"),
+            ("- Predicted rung: GLM Flash worker (falls back to Haiku low if the GLM tier is off); size S",
+             "- Predicted rung: DeepSeek V4.1 Flash Fast (Silk); size S"),
         ])
+
+    def test_no_bs_leaves_every_implementer_label_alone(self):
+        for f in (fields(), fields(persistence=True)):
+            r = router.route(f)
+            self.assertEqual(brief.make_brief(data(fields=f, route=r)),
+                             brief.make_brief(data(fields=f, route=r, no_bs=True)))
 
     def test_no_bs_cost_section_stays_digit_free(self):
         for f in (fields(files=1, loc=20), fields(), fields(persistence=True)):
@@ -162,13 +168,21 @@ class Brief(unittest.TestCase):
                            ({"key": "opus", "label": "Opus 5.5 xhigh", "model": "opus", "effort": "xhigh"}, "Opus xhigh"),
                            ({"key": "glm", "label": "GLM 5.3", "model": "glm", "effort": "medium",
                              "runner": "openrouter"}, "GLM (OpenRouter)"),
-                           (None, "GLM (OpenRouter)")):
+                           (None, "Opus xhigh")):  # no pick: Opus 5.5 xhigh, the default coordinator
             md = brief.make_brief(data(fields=f, route=router.route(f), orchestrator=orch, open_decisions=[],
                                        decisions={"orchestrator": "Fable 5.2", "session_agents": "Small"}))
             cost = sections(md)["2"]
             self.assertIn(f"| coordinator | {want} |", cost)
             self.assertIsNone(re.search(r"\d", cost), cost)
             self.assertNotIn("orchestrator: Fable", md)
+
+    def test_the_default_coordinator_is_on_the_claude_plan_and_glm_only_when_asked(self):
+        route = router.route(fields())
+        rows = {r[0]: r for r in brief.cost_rows(route, {"workers": 1})}
+        self.assertEqual(rows["coordinator"][1:], ("Opus xhigh", "high token cost", "Claude plan"))
+        glm = {"key": "glm", "model": "glm", "effort": "medium", "runner": "openrouter"}
+        rows = {r[0]: r for r in brief.cost_rows(route, {"workers": 1}, orchestrator=glm)}
+        self.assertEqual(rows["coordinator"][1:], ("GLM (OpenRouter)", "medium token cost", "OpenRouter credits"))
 
     def test_three_parts_in_order(self):
         md = brief.make_brief(data())
@@ -264,29 +278,46 @@ class Cli(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertNotIn("Traceback", r.stderr)
 
+    def mechanic_proposal(self):
+        """The same proposal with a mechanic-sized change (score 3): the only card Silk takes."""
+        prop = json.loads(self.pp.read_text(encoding="utf-8"))
+        for k, v in (("files", 1), ("loc", 20)):
+            prop["fields"][k]["value"] = v
+        path = self.root / "p-mechanic.json"
+        path.write_text(json.dumps(prop), encoding="utf-8")
+        return path, prop
+
     def test_build_no_bs_labels_the_silk_tier(self):
-        r = self.run_cli("build", "--proposal", str(self.pp), "--no-skills", "--no-bs")
+        pm, _ = self.mechanic_proposal()
+        r = self.run_cli("build", "--proposal", str(pm), "--no-skills", "--no-bs")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("Predicted rung: DeepSeek V4.1 Flash (Silk);", r.stdout)  # fields() scores 5, glm
-        self.assertIn("DeepSeek Flash (Silk)", r.stdout)
-        plain = self.run_cli("build", "--proposal", str(self.pp), "--no-skills")
+        self.assertIn("Predicted rung: DeepSeek V4.1 Flash Fast (Silk);", r.stdout)  # a mechanic card, provider glm
+        self.assertIn("DeepSeek Flash Fast (Silk)", r.stdout)
+        plain = self.run_cli("build", "--proposal", str(pm), "--no-skills")
         self.assertEqual(plain.returncode, 0, plain.stderr)
         self.assertNotIn("Silk", plain.stdout)
 
+    def test_build_no_bs_leaves_an_implementer_card_on_its_claude_rung(self):
+        r = self.run_cli("build", "--proposal", str(self.pp), "--no-skills", "--no-bs")  # fields() scores 5
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Predicted rung: Sonnet medium (implementer);", r.stdout)
+        self.assertNotIn("Silk", r.stdout)
+
     def test_build_no_bs_among_the_switches_labels_the_silk_tier(self):
         # /model-router:feature ... --researcher --no-bs passes it in --switches (step 3b).
-        r = self.run_cli("build", "--proposal", str(self.pp), "--no-skills", "--switches", "researcher,no-bs")
+        pm, _ = self.mechanic_proposal()
+        r = self.run_cli("build", "--proposal", str(pm), "--no-skills", "--switches", "researcher,no-bs")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("Predicted rung: DeepSeek V4.1 Flash (Silk);", r.stdout)
+        self.assertIn("Predicted rung: DeepSeek V4.1 Flash Fast (Silk);", r.stdout)
 
     def test_a_confirmed_no_bs_intake_labels_the_silk_tier(self):
-        prop = json.loads(self.pp.read_text(encoding="utf-8"))
+        pm, prop = self.mechanic_proposal()
         conf = dict(prop, fields={k: (v.get("value") if isinstance(v, dict) else v)
                                   for k, v in (prop.get("fields") or {}).items()},
                     switches=["no_bs"])
         ip = self.root / "intake.json"
         ip.write_text(json.dumps(conf), encoding="utf-8")
-        r = self.run_cli("build", "--proposal", str(self.pp), "--intake", str(ip), "--no-skills")
+        r = self.run_cli("build", "--proposal", str(pm), "--intake", str(ip), "--no-skills")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("(Silk)", r.stdout)
 

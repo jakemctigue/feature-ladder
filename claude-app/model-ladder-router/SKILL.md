@@ -28,7 +28,7 @@ The first word after the skill name picks the flow; the rest is the request
 | Say | Flow |
 |---|---|
 | `feature <request>` (the default when no sub-command is given) | one atomic feature |
-| `feature:nobs <request>` | the same run with the cheap tier on Silk Compute |
+| `feature:nobs <request>` | the same run with mechanic cards on Silk Compute |
 | `brainstorm <request>`, `brainstorm --from [app-slug] [feature-id]` | settle a whole app first, then build it feature by feature |
 | `research <question>` | research a feature without building it |
 | `route` | dry-run the router on a task |
@@ -44,17 +44,17 @@ work on `feature`.
 
 ## 1. Fetch the plugin (once per conversation)
 
-If `.feature-ladder/v1.24.0/` does not exist in the working folder, run:
+If `.feature-ladder/v1.24.1/` does not exist in the working folder, run:
 
 ```bash
-mkdir -p .feature-ladder/v1.24.0 && curl -fsSL https://github.com/jakemctigue/feature-ladder/archive/refs/tags/v1.24.0.tar.gz | tar -xz --strip-components=3 -C .feature-ladder/v1.24.0 feature-ladder-1.24.0/plugins/feature-ladder
+mkdir -p .feature-ladder/v1.24.1 && curl -fsSL https://github.com/jakemctigue/feature-ladder/archive/refs/tags/v1.24.1.tar.gz | tar -xz --strip-components=3 -C .feature-ladder/v1.24.1 feature-ladder-1.24.1/plugins/feature-ladder
 ```
 
-That unpacks only the plugin folder, so `.feature-ladder/v1.24.0/` holds
+That unpacks only the plugin folder, so `.feature-ladder/v1.24.1/` holds
 `commands/`, `agents/`, `references/`, `skills/` and `hooks/`. Then check it:
 
 ```bash
-python3 .feature-ladder/v1.24.0/skills/complexity-router/scripts/route.py --table >/dev/null && echo FETCH_OK
+python3 .feature-ladder/v1.24.1/skills/complexity-router/scripts/route.py --table >/dev/null && echo FETCH_OK
 ```
 
 (Use `python` wherever `python3` is missing.) If that does not print
@@ -62,7 +62,7 @@ python3 .feature-ladder/v1.24.0/skills/complexity-router/scripts/route.py --tabl
 as the root:
 
 ```bash
-git clone --depth 1 --branch v1.24.0 https://github.com/jakemctigue/feature-ladder .feature-ladder/repo
+git clone --depth 1 --branch v1.24.1 https://github.com/jakemctigue/feature-ladder .feature-ladder/repo
 ```
 
 If both fail, say the scripts could not be downloaded and stop. Never route by
@@ -74,7 +74,7 @@ python3 <root>/skills/orchestration-ladder/scripts/session_budget.py new
 
 ## 2. Follow the plugin
 
-Let ROOT be the folder from step 1 (`.feature-ladder/v1.24.0`, or the clone's
+Let ROOT be the folder from step 1 (`.feature-ladder/v1.24.1`, or the clone's
 `plugins/feature-ladder`). Wherever a plugin file says `${CLAUDE_PLUGIN_ROOT}`,
 read ROOT.
 

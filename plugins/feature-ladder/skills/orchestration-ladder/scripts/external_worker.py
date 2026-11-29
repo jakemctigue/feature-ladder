@@ -41,10 +41,11 @@ mechanism from external_coordinator.py.
       --timeout 540 to keep it inside one call. At the limit the child and
       everything it started are killed and a "partial" packet is printed.
 
-      --score is the router's score; with --no-bs it picks the tier's model
-      (score 7 and up is the intermediate band, Kimi K3.1 Pro). With --no-bs
-      `--rung implementer-high` has no Silk model (T3 and up stay on Claude):
-      exit 3, run the card as a subagent.
+      --score is the router's score; it picks an "implementer-mid" model only
+      where a providers.json "silk" block names one (from "mid_from", 7 by
+      default). With --no-bs an implementer or `--rung implementer-high` card
+      has no Silk model unless that block names one (every implementer card
+      stays on Claude): exit 3, run the card as a subagent.
 
       --no-bs runs this card on Silk Compute without an active run.json (the
       Claude app, where `intake.py card --no-bs` prints it on the command).
@@ -62,8 +63,8 @@ Configuration, merged in this order (later wins):
       `check` / `config` command, or FEATURE_LADDER_NO_BS=1 as
       a manual-run aid (a hand-started `run`/`check` with no run.json, or a test;
       set it per command, nothing here ever saves it):
-      the cheap tier moves to Silk Compute (SILK below, adjusted by a "silk"
-      block in providers.json). Never a saved default: only runs started with
+      the mechanic tier moves to Silk Compute (SILK below, adjusted by a "silk"
+      block in providers.json); no implementer card goes to Silk. Never a saved default: only runs started with
       /model-router:feature ... --no-bs, and Claude app features the user
       asked to run with --no-bs, use it.
   env FEATURE_LADDER_WORKERS=openrouter|claude, FEATURE_LADDER_WORKER_MODEL=<id>
@@ -148,18 +149,16 @@ PRESETS = {
 }
 # --no-bs: Silk Compute (https://silkcompute.com/docs/claude-code), an
 # Anthropic-compatible endpoint serving abliterated open-weight models. Used only
-# for a run started with --no-bs, never as a saved default. Each tier gets a Silk
-# model that is capable of it (Silk's model guide, and the Vals AI scores in its
-# Hy4 post: Terminal-Bench 4.0 Kimi 63.6, Hy4 39.4, GLM-5.3 38.9, DeepSeek 31.8):
+# for a run started with --no-bs, never as a saved default. Silk is capped at the
+# same tier as OpenRouter: mechanic cards only, so the only Silk model is the one
+# that fits it:
 #   mechanic (T0)                 DeepSeek V4.1 Flash 1017 Fast  mechanical patches, cheapest call
-#   implementer, score <= 6       DeepSeek V4.1 Flash 1017       Silk's pick for long agent runs
-#   implementer/medium, 7-14      Kimi K3.1 Pro                  the strongest; the intermediate band
-#   implementer/high, T3 and up   stay on Claude (the router's rung)
+#   every implementer card        stays on Claude Sonnet (the router's rung); Silk has no model for it
+#   evidence collector (T1)       stays on Haiku; Silk has no model for it
 # "fallbacks" take a card whose model was busy (429/503) before it did any work;
 # if that one is busy too, the card runs on its Claude rung. A 429
 # concurrent_request_limit is account-wide (8 per account), so it first waits and
-# retries the SAME model (BUSY_WAITS) before the fallback. GLM-5.3 has no slot:
-# Hy4 scores the same, costs less and also reads images (GLM-5.3 is text only).
+# retries the SAME model (BUSY_WAITS) before the fallback.
 SILK = {
     "name": "Silk Compute",
     "slug": "silk",
@@ -170,26 +169,21 @@ SILK = {
     "key_secret": "SILK_API_KEY",
     "context_1m": False,  # Silk's Claude Code setup sets the window instead of a [1m] model id
     "env": {"CLAUDE_CODE_MAX_CONTEXT_TOKENS": "1048576"},
-    "reach": 14,     # implementer/medium cards up to this score run here (the router stops "glm" at 6)
-    "mid_from": 7,   # implementer cards from this score get "implementer-mid"
     "models": {
         "mechanic": "deepseek-v4.1-flash-1017-fast-uncensored",
-        "implementer": "deepseek-v4.1-flash-1017-uncensored",
-        "implementer-mid": "kimi-k3.1-pro-uncensored",
-        # no "implementer-high": T3 and up stay on Claude (model_for returns None)
+        # no "implementer" and no "implementer-high": every implementer card stays on Claude
+        # (model_for returns None, takes() never sends one here)
     },
     "fallbacks": {
         "deepseek-v4.1-flash-1017-fast-uncensored": "glm-5.3-flash-uncensored",
-        "deepseek-v4.1-flash-1017-uncensored": "hy4-uncensored",
-        "kimi-k3.1-pro-uncensored": "hy4-uncensored",
     },
 }
 EXTERNAL_RUNGS = {"mechanic", "implementer", "evidence-collector"}  # never senior-implementer, experts, Fable,
 # scribe, codex-reviewer. The evidence collector (T1) runs only where the provider names a model for it
 # (OpenRouter: Inkling); Silk has none, so under --no-bs it stays on Haiku.
 # intake.py card sends a card here when takes() says so: the router's provider
-# "glm" (T0 and implementer/medium with score <= route.GLM_MAX_SCORE), and with
-# --no-bs also implementer/medium up to SILK["reach"].
+# "glm" (T0, mechanic only) or "inkling" (T1). No implementer card goes here by
+# default, with or without --no-bs: the router keeps them on Claude Sonnet.
 # No Hindsight tools: the card's Memory: line is the filtered recall (a retain
 # would be denied during a run anyway, and a second recall only spends turns).
 TOOLS = "Bash,Read,Edit,Write,MultiEdit,Glob,Grep"
@@ -322,21 +316,19 @@ def model_for(cfg, rung, effort=None, override=None, score=None):
     elif rung == "implementer" and "implementer-mid" in models and s is not None and s >= int(p.get("mid_from") or 7):
         key = "implementer-mid"
     if key == "implementer-high" and key not in models and cfg.get("no_bs"):
-        return None  # Silk has no model for T3 and up: they stay on Claude
+        return None  # Silk has no model for T3 and up: they stay on Claude (as every implementer card does)
     return models.get(key) or models.get("implementer")
 
 
 def takes(cfg, route):
-    """Does the cheap tier take this routed card? Always the router's provider "glm"
-    cards (T0 and small T2); with --no-bs also implementer/medium cards up to the
-    provider's "reach" score (the intermediate T2 band). Never T3 and up."""
+    """Does the cheap tier take this routed card? The router's provider "glm" cards
+    (T0, mechanic only), and "inkling" cards (T1) where the provider names a model
+    for them. Never an implementer card, with or without --no-bs."""
     if route.get("provider") == "glm":
         return True
     if route.get("provider") == "inkling":  # T1, where the provider names a model for it
         return bool(cfg["openrouter"]["models"].get("evidence-collector"))
-    reach, s = _score(cfg["openrouter"].get("reach")), _score(route.get("score"))
-    return (reach is not None and s is not None and s <= reach
-            and route.get("agent") == "implementer" and route.get("effort") == "medium")
+    return False
 
 
 def fallback_for(cfg, model):

@@ -247,16 +247,37 @@ class Dispatch(Base):
 
 
 class OrchestratorChoice(unittest.TestCase):
-    def test_glm_is_the_default_and_opus_the_fallback(self):
+    def test_opus_is_the_default_and_the_fallback(self):
         with tempfile.TemporaryDirectory() as d:
             o = session_budget.orchestrator(d)
-        self.assertEqual((o["key"], o["model_id"], o["runner"], o["chosen"]),
-                         ("glm", "z-ai/glm-5.3", "openrouter", False))
-        self.assertEqual(session_budget.ASKED, ("glm", "fable"))
+        self.assertEqual((o["key"], o["model_id"], o["runner"], o["effort"], o["chosen"]),
+                         ("opus", "claude-opus-5-5", "subagent", "xhigh", False))
+        self.assertEqual(session_budget.DEFAULT_ORCHESTRATOR, "opus")
+        self.assertEqual(session_budget.ASKED, ("opus", "glm", "fable"))  # Opus first: the recommended answer
+        self.assertEqual(session_budget.ASKED_APP, ("opus", "fable"))     # the app's question is unchanged
         self.assertEqual(session_budget.FALLBACK_ORCHESTRATOR, "opus")
         for v in ("GLM 5.3", "GLM 5.3 (Recommended)", "glm", "z-ai/glm-5.3"):
             self.assertEqual(session_budget.orchestrator_key(v), "glm", v)
-        self.assertEqual(session_budget.orchestrator_key("Opus 5.5 xhigh"), "opus")
+        for v in ("Opus 5.5 xhigh", "Opus 5.5 xhigh (Recommended)", "opus", "claude-opus-5-5"):
+            self.assertEqual(session_budget.orchestrator_key(v), "opus", v)
+
+    def test_glm_and_fable_only_when_asked_for(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(session_budget.orchestrator(d)["key"], "opus")          # nothing chosen
+            glm = session_budget.orchestrator(d, "glm")                              # --orchestrator glm
+            self.assertEqual((glm["key"], glm["runner"], glm["source"], glm["chosen"]),
+                             ("glm", "openrouter", "switch", True))
+            self.assertEqual(session_budget.orchestrator(d)["key"], "opus")          # the switch is one run only
+            session_budget.set_orchestrator(d, "GLM 5.3")                            # the up-front answer
+            self.assertEqual(session_budget.orchestrator(d)["key"], "glm")
+            session_budget.set_orchestrator(d, "Fable 5.2")
+            self.assertEqual(session_budget.orchestrator(d)["key"], "fable")
+
+    def test_the_default_coordinator_is_never_fable(self):
+        with tempfile.TemporaryDirectory() as d:
+            allowed, why = session_budget.check(d, "coordinator", "fable")
+        self.assertFalse(allowed)
+        self.assertIn("opus", why)
 
     def test_glm_never_points_at_flash(self):
         self.assertNotIn("flash", session_budget.ORCHESTRATORS["glm"]["model_id"])

@@ -41,11 +41,12 @@ Input fields (all optional; missing = 0 / false)
 Output: JSON {rung, agent, model, effort, provider, score, size, design_first,
               hard_flags, breakdown, reason}
 
-  provider      "glm" for T0 and small T2 (runs on GLM 5.3 Flash through
-                OpenRouter when it is set up, else on the Claude rung named),
+  provider      "glm" for T0 only (the mechanic runs on GLM 5.3 Flash through
+                OpenRouter when it is set up, else on Haiku low),
                 "inkling" for T1 (the evidence collector runs on Thinking
                 Machines' Inkling through OpenRouter when it is set up, else on
-                Haiku medium), "claude" for everything else.
+                Haiku medium), "claude" for everything else: every implementer
+                card, small ones included, runs on Claude Sonnet.
   design_first  true when a hard flag or an Opus rung without an agreed design
                 means ONE design step (domain-expert) comes before the worker.
                 A hard flag never changes the size or adds any other step.
@@ -79,18 +80,18 @@ POINTS = {
 }
 
 # Rungs are chosen by score band. Sonnet Medium is the default implementation
-# rung; GLM 5.3 Flash (provider "glm") takes T0 and small T2 work. The router
-# never picks a Fable rung: Fable is reached only when the user asks for it.
+# rung for every implementer card, small ones included; GLM 5.3 Flash (provider
+# "glm") takes only T0 mechanic work. The router never picks a Fable rung:
+# Fable is reached only when the user asks for it.
 # Size (S/M/L) sets how many workers a feature may use (intake.py budget_for).
 BANDS = [
     (0,  3,  "mechanic",            "haiku",  "low",    "T0 GLM Flash / Haiku Low - mechanical patch"),
-    (4,  6,  "implementer",         "sonnet", "medium", "T2 GLM Flash / Sonnet Medium - small bounded coding"),
+    (4,  6,  "implementer",         "sonnet", "medium", "T2 Sonnet Medium - small bounded coding"),
     (7,  14, "implementer",         "sonnet", "medium", "T2 Sonnet Medium - bounded coding"),
     (15, 19, "implementer",         "sonnet", "high",   "T3 Sonnet High - bounded coding, harder"),
     (20, 23, "senior-implementer",  "opus",   "medium", "T4 Opus Medium - difficult implementation"),
     (24, 10**6, "senior-implementer", "opus", "high",   "T5 Opus High - difficult implementation"),
 ]
-GLM_MAX_SCORE = 6  # T0 and small T2 go to the GLM tier
 SIZE = [(0, 9, "S"), (10, 19, "M"), (20, 10**6, "L")]
 
 # Any of these means one design step before the worker. They do not change
@@ -204,8 +205,6 @@ def provider_for(agent, effort, total):
         return "glm"
     if agent == "evidence-collector":
         return "inkling"
-    if agent == "implementer" and effort == "medium" and total <= GLM_MAX_SCORE:
-        return "glm"
     return "claude"
 
 
@@ -275,8 +274,8 @@ def table():
     for lo, hi, agent, model, effort, label in BANDS:
         hi_s = "+" if hi >= 10**6 else str(hi)
         print(f"  {lo:>2}-{hi_s:<3} {label:<58} -> {agent} ({model}/{effort})")
-    print(f"Provider: glm for mechanic and implementer/medium with score <= {GLM_MAX_SCORE}; "
-          "inkling for the T1 evidence collector; claude otherwise")
+    print("Provider: glm for the mechanic only; inkling for the T1 evidence collector; "
+          "claude for every implementer card and above")
     print("Hard flags (one design step first, nothing else): " + "; ".join(HARD_FLAGS.values()))
     print("Opus rungs additionally require design_agreed=true (else one design step first).")
 

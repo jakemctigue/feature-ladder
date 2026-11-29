@@ -23,7 +23,11 @@ Flash $0.008, GLM 5.3 $0.011, Inkling 2 Small $0.015, Kimi K3.1 Pro $0.040;
 evidence collector Inkling 2 Mini $0.003, Inkling 2 Small $0.010, Inkling
 $0.047. Run the benchmark again before changing a row.
 
-The orchestrator is GLM 5.3 at every level. A model named under
+The router sends only mechanic and evidence cards to OpenRouter: every
+implementer card runs on Claude Sonnet, so the implementer columns above apply
+only to a card someone runs on OpenRouter on purpose (`external_worker.py run
+--rung implementer`). A GLM orchestrator, when asked for, is GLM 5.3 at every
+level (the default coordinator is Opus 5.5 xhigh). A model named under
 "openrouter": {"models": {...}} in providers.json, a "preset", or
 FEATURE_LADDER_WORKER_MODEL wins over the table for its rung. Each rung also
 has a next-best model (NEXT): a card whose model OpenRouter no longer serves,

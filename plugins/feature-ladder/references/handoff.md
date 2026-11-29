@@ -5,7 +5,7 @@ intake's `switches`. Secrets: the intake's `secrets.names` lists the Secret
 Manager secrets the feature reads (names only). Then hand it off by the
 confirmed intake's `orchestrator.runner`:
 
-**`"runner": "openrouter"` (GLM 5.3, the default).** Write the prompt to
+**`"runner": "openrouter"` (GLM 5.3, only when the user asked for it).** Write the prompt to
 `.feature-ladder/runs/<slug>/coordinator-prompt.md` and run, with the Bash
 tool's `run_in_background: true` (and its longest timeout, if it takes one;
 the run can last longer than one foreground call):
@@ -21,7 +21,7 @@ Exit 1: the coordinator failed or timed out; relay what it printed, and if
 `pr_checkpoint.py status` shows the run still active, say so and offer
 `finish` or `abort`.
 
-**`"runner": "subagent"` (Fable 5.2, or Opus 5.5 xhigh).** The coordinator's
+**`"runner": "subagent"` (Opus 5.5 xhigh, the default, or Fable 5.2).** The coordinator's
 `model` and `effort` are the confirmed intake's `orchestrator.model` and
 `orchestrator.effort` (`fable` / `medium`, or `opus` / `xhigh`). Copy them
 exactly; a hook denies a Fable coordinator the user did not pick.

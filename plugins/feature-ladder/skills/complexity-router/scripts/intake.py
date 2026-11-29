@@ -23,7 +23,8 @@ Three deterministic steps (the scoper agent fills the judgment in between):
           value it maps to) and what was assumed without asking.
           --app: the Claude app, where the conversation itself orchestrates,
           so the orchestrator question offers Opus 5.5 xhigh or Fable 5.2
-          (it cannot hand coordination to GLM 5.3).
+          (it cannot hand coordination to GLM 5.3). Claude Code offers Opus
+          5.5 xhigh first (recommended), then GLM 5.3 and Fable 5.2.
 
   apply   PROPOSAL.json ANSWERS.json [--out FILE]
           Merges the user's answers ({"field": value, ..., "decisions":
@@ -38,12 +39,14 @@ Three deterministic steps (the scoper agent fills the judgment in between):
           `secrets` (names the feature needs, never values). A
           `session_agents` decision sets the session's subagent budget.
           An `orchestrator` decision (asked up front, once per session:
-          "GLM 5.3" or "Fable 5.2"; "Opus 5.5 xhigh" stands in for GLM when
-          OpenRouter is not set up, and in the app) sets the model the
-          coordinator runs on; the answers' "orchestrator": "glm" | "fable" |
-          "opus" (the --orchestrator switch) does the same for this run
-          without asking. `orchestrator.runner` says how the coordinator runs:
-          "openrouter" (external_coordinator.py) or "subagent".
+          "Opus 5.5 xhigh" (the default), "GLM 5.3" or "Fable 5.2"; the app
+          offers Opus and Fable) sets the model the coordinator runs on; the
+          answers' "orchestrator": "glm" | "fable" | "opus" (the
+          --orchestrator switch) does the same for this run without asking.
+          With no answer the coordinator is Opus 5.5 xhigh; a GLM coordinator
+          that OpenRouter cannot run falls back to Opus.
+          `orchestrator.runner` says how the coordinator runs:
+          "openrouter" (external_coordinator.py, GLM only) or "subagent".
 
   card    [--no-bs] '<task json>'
           Route one task AND select its skills in one call. The JSON takes
@@ -52,7 +55,8 @@ Three deterministic steps (the scoper agent fills the judgment in between):
           Prints the route JSON, a blank line, then the short "## Skills for
           this task" block to paste into the Task Card; the skill text itself
           goes to .feature-ladder/cards/<id>-skills.md for the worker to read.
-          --no-bs routes the cheap tier to Silk Compute for this card even with
+          --no-bs routes a mechanic card to Silk Compute (an implementer
+          card stays a Claude subagent) for this card even with
           no active run.json (the Claude app); the runner command it prints
           then carries --no-bs too, so the worker runs on the same model.
 
@@ -724,10 +728,11 @@ def _options(name, f):
 
 
 def orchestrator_options(repo_root_path=None, app=False):
-    """The orchestrator question's options. Claude Code: GLM 5.3 (through
-    OpenRouter) or Fable 5.2; when GLM cannot run here (no claude CLI or no
-    OpenRouter key), Opus 5.5 xhigh takes its place and its description says
-    why. The app: Opus or Fable (the conversation is the orchestrator)."""
+    """The orchestrator question's options. Claude Code: Opus 5.5 xhigh first
+    (recommended, the default), then GLM 5.3 (through OpenRouter) and Fable
+    5.2; when GLM cannot run here (no claude CLI or no OpenRouter key), its
+    description says why and that Opus runs the coordinator instead. The app:
+    Opus or Fable (the conversation is the orchestrator)."""
     keys = list(session_budget.ASKED_APP if app else session_budget.ASKED)
     why = None
     if not app and "glm" in keys:
@@ -739,15 +744,15 @@ def orchestrator_options(repo_root_path=None, app=False):
             ready, why = False, str(e)[:120]
         if ready:
             why = None
-        else:
-            keys[keys.index("glm")] = session_budget.FALLBACK_ORCHESTRATOR
     out = []
     for k in keys:
         o = session_budget.ORCHESTRATORS[k]
-        desc = o["description"]
-        if why and k == session_budget.FALLBACK_ORCHESTRATOR:
-            desc = f"{desc} (GLM 5.3 unavailable here: {why})"
-        out.append({"label": o["label"], "description": desc[:200]})
+        desc, label = o["description"], o["label"]
+        if why and k == "glm":
+            desc = f"Unavailable here ({why}), so Opus 5.5 xhigh runs instead. {desc}"
+        if not app and k == session_budget.DEFAULT_ORCHESTRATOR:
+            label += " (Recommended)"
+        out.append({"label": label, "description": desc[:200]})
     return out
 
 
@@ -760,8 +765,9 @@ def session_decisions(repo_root_path, rec="S", mode="default", app=False):
         return []
     sess = session_status(repo_root_path)
     out = []
-    # The orchestrator: asked first of all. Fable is only ever used when the
-    # user picks it here (or passed --orchestrator).
+    # The orchestrator: asked first of all. Opus 5.5 xhigh is the default; GLM
+    # and Fable are only used when the user picks them here (or passed
+    # --orchestrator).
     if not sess.get("orchestrator", {}).get("chosen"):
         out.append({"id": "orchestrator", "header": "Orchestrator",
                     "question": "Which model should orchestrate this coding session (run the coordinator)?",
@@ -946,7 +952,8 @@ def apply(prop, answers):
     switches = sorted({str(x).strip().lstrip("-").replace("-", "_") for x in answers.get("switches") or []}
                       & {"second_opinion", "escalate", "ultra", "no_bs"})
     # The --orchestrator switch wins for this run; then the up-front answer;
-    # then what the session already holds; then GLM 5.3. Never Fable unasked.
+    # then what the session already holds; then Opus 5.5 xhigh. Never Fable
+    # or GLM unasked.
     orch_pick = answers.get("orchestrator")
     orch_asked = None if orch_pick else decisions.get("orchestrator")
     orch = session_budget.orchestrator(state_root(prop.get("repo_root")), orch_pick or orch_asked)
@@ -1074,7 +1081,8 @@ def skill_flags(task):
 def runner_command(worker_script, card_file, tid, agent, score=None, no_bs=False, max_turns=None):
     """The external-worker command, on the interpreter that is running now
     (`python3` is missing or a Store stub on stock Windows). The score picks the
-    tier's model under --no-bs (the intermediate band goes to Kimi K3.1 Pro);
+    tier's model where a providers.json "silk" block names an intermediate one
+    (by default only mechanic and evidence cards run externally);
     no_bs puts --no-bs on the command, so the worker does not depend on a
     run.json to stay on Silk Compute (the Claude app often has none)."""
     cmd = f'"{sys.executable}" "{worker_script}" run --card "{card_file}" --id {tid} --rung {agent}'
@@ -1091,11 +1099,11 @@ def route_card(task, no_bs=False, root=None):
     r["max_turns"] = WORKER_TURNS.get(r.get("size"), WORKER_TURNS["L"])
     root = Path(root) if root is not None else state_root(os.getcwd())
     tid = re.sub(r"[^A-Za-z0-9_-]", "-", str(task.get("id") or "task"))
-    # The GLM tier: T0 and small T2 run on GLM 5.3 Flash through
+    # The cheap tier: T0 mechanic cards run on GLM 5.3 Flash through
     # OpenRouter whenever it is set up (workers "auto", the default, or
-    # "openrouter"); otherwise on the Claude rung the router named.
-    # A run started with --no-bs moves the tier to Silk Compute, which
-    # also takes the intermediate T2 band (Kimi K3.1 Pro).
+    # "openrouter"), and T1 evidence cards on Inkling; otherwise on the Claude
+    # rung the router named. Every implementer card is a Claude subagent.
+    # A run started with --no-bs moves the mechanic cards to Silk Compute.
     try:
         import external_worker as ew
         cfg = ew.load_config(str(root), no_bs=True if no_bs else None)
