@@ -84,8 +84,10 @@ def installed_sizes():
 
 
 class RoleBudgets(unittest.TestCase):
-    """A role's budget must fit each skill a rule gives that role by name:
-    a budget below the skill's size silently drops it on every task."""
+    """A role's budget must deliver the skills its rules give it by name: since
+    the first chosen skill is cut to the budget instead of dropped (a budget of
+    0 still gives nothing), each such skill is delivered whole or cut on a task
+    where that rule alone matches. test_skill_cap.py covers the cut itself."""
 
     def setUp(self):
         self.sizes = dict(SIZES, **installed_sizes())
@@ -96,18 +98,45 @@ class RoleBudgets(unittest.TestCase):
     def test_every_rule_skill_has_a_recorded_size(self):
         self.assertEqual(sorted(set(ALL_SKILLS) - set(SIZES)), [])
 
-    def test_each_role_budget_fits_every_skill_its_rules_name(self):
+    @staticmethod
+    def task_for(rule, role):
+        """A task the rule alone matches: its own when groups as task fields."""
+        w = rule["when"]
+        return {"role": role, "kind": (w.get("kinds") or ["code"])[0], "paths": w.get("globs", []),
+                "text": " ".join(w.get("keywords", [])) or "do the thing",
+                "flags": {f: True for f in w.get("flags", [])}}
+
+    def test_each_role_budget_delivers_every_skill_its_rules_name(self):
         for role, cap in SETTINGS["max_chars_by_role"].items():
             if cap <= 0:
                 continue  # roles that get no skill text on purpose
             for r in self.named_for(role):
-                with self.subTest(role=role, rule=r["id"]):
-                    self.assertLessEqual(self.sizes[r["skill"]], cap,
-                                         f"{r['skill']} is {self.sizes[r['skill']]} chars; the {role} budget is {cap}")
+                with self.subTest(role=role, rule=r["id"]), tempfile.TemporaryDirectory() as tmp:
+                    p = Path(tmp) / (r["skill"].replace(":", "__") + ".md")
+                    p.write_text("---\nname: x\n---\n" + "b" * self.sizes[r["skill"]], encoding="utf-8")
+                    result = ss.select(self.task_for(r, role), SETTINGS, [r], {r["skill"]: p})
+                    self.assertEqual([s["skill"] for s in result["skills"]], [r["skill"]])
+                    self.assertLessEqual(result["skills"][0]["chars"], cap,
+                                         f"{r['skill']} ({self.sizes[r['skill']]} chars) was not given "
+                                         f"within the {role} budget of {cap}")
 
-    def test_the_default_rung_gets_debugging_and_tdd_together(self):
-        need = self.sizes["superpowers:systematic-debugging"] + self.sizes["superpowers:test-driven-development"]
-        self.assertLessEqual(need, SETTINGS["max_chars_by_role"]["implementer"])
+    def test_the_default_rung_gets_debugging_cut_and_tdd_dropped(self):
+        """The implementer's 6,000 budget no longer fits debugging and TDD
+        together: the first chosen skill (debugging on a bugfix) is cut to the
+        budget, and TDD no longer fits whole in what remains."""
+        with tempfile.TemporaryDirectory() as tmp:
+            inv = {}
+            for n in ("superpowers:systematic-debugging", "superpowers:test-driven-development"):
+                p = Path(tmp) / (n.replace(":", "__") + ".md")
+                p.write_text("---\nname: x\n---\n" + "b" * self.sizes[n], encoding="utf-8")
+                inv[n] = p
+            task = {"role": "implementer", "kind": "code", "paths": [],
+                    "text": "fix the crash when the queue is empty", "flags": {}}
+            r = ss.select(task, SETTINGS, RULES["rules"], inv)
+        self.assertEqual([s["skill"] for s in r["skills"]],
+                         ["superpowers:systematic-debugging"])
+        self.assertTrue(r["skills"][0]["truncated"])
+        self.assertLessEqual(r["skills"][0]["chars"], SETTINGS["max_chars_by_role"]["implementer"])
 
 
 if __name__ == "__main__":

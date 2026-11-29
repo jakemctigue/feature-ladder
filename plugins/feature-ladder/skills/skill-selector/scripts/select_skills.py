@@ -467,6 +467,27 @@ def budget(task, settings):
     return int(by_role.get(role, settings["max_chars"]))
 
 
+def _cut(body, limit):
+    """`body` cut to at most `limit` characters, never mid-line: at the last
+    line break before a markdown heading (a line starting with '#') that fits,
+    else at the last blank line that fits, else at the last line break that
+    fits, else hard at `limit` (a single line longer than the budget)."""
+    if len(body) <= limit:
+        return body
+    cuts = {"heading": None, "blank": None, "break": None}
+    offset = 0
+    for line in body.splitlines(keepends=True):
+        if offset > limit:
+            break
+        if offset:      # a line starts here only after a line break: cutting at it is never mid-line
+            cuts["heading" if line.startswith("#") else "blank" if not line.strip() else "break"] = offset
+        offset += len(line)
+    for cut in cuts.values():
+        if cut is not None:
+            return body[:cut]
+    return body[:limit]
+
+
 def select(task, settings, rules, inv):
     """`inv` is the inventory (name -> SKILL.md path) or a function returning
     it. The function is called only when a skill can actually be given: not
@@ -515,6 +536,16 @@ def select(task, settings, rules, inv):
         size = len(body)
         if len(chosen) >= settings["max_skills"]:
             dropped.append({"skill": name, "reason": "over max_skills"})
+        elif not chosen and size > max_chars:
+            # The first chosen skill is cut to the budget instead of dropped;
+            # what is actually given is what later skills must fit beside.
+            given = len(_cut(body, max_chars))
+            total += given
+            files[str(path)] = name
+            if group:
+                groups.add(group)
+            chosen.append({"skill": name, "priority": pri, "chars": given, "truncated": True,
+                           "path": str(path), "why": why})
         elif total + size > max_chars:
             dropped.append({"skill": name, "reason": f"over max_chars for this role ({size} chars, budget {max_chars})"})
         else:
@@ -625,7 +656,15 @@ def inject(result):
         _, body = _frontmatter(s["path"])
         out += [f"### Skill: {s['skill']}",
                 f"Base directory: {Path(s['path']).parent}",
-                f"Selected because: {'; '.join(s['why'])}", "", body.rstrip(), ""]
+                f"Selected because: {'; '.join(s['why'])}", ""]
+        if s.get("truncated"):
+            # The same cut select() gave the budget: _cut at `chars` lands on
+            # the boundary it picked, so no skill text is lost or repeated.
+            out += [_cut(body, s["chars"]).rstrip(), "",
+                    f"(Cut to fit this role's budget. The rest is in {s['path']}; "
+                    "read it only if you need it.)", ""]
+        else:
+            out += [body.rstrip(), ""]
     return "\n".join(out) + "\n"
 
 
