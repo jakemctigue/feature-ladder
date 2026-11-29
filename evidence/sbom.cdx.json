@@ -226,7 +226,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3ff3a4a59a08385bdfb4fa3299c91b1c0d5684e7a5171df363b6e5c071a36fe7"
+          "content": "c4c34126bbf145802f96a294e923470755a5a82612861804454e6e38ac9fb681"
         }
       ],
       "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/external_worker.py",

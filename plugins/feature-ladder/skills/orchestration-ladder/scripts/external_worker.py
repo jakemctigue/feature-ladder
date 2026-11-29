@@ -90,7 +90,8 @@ Whatever the child printed is shown and saved with the key masked ("***").
       },
       "context_1m": true,                        # append [1m] so Claude Code allows 1M context
       "max_turns": 40,
-      "timeout": 1500
+      "timeout": 1500,
+      "setting_sources": null                    # --setting-sources for the child, e.g. "project"; null keeps every source
     }
   }
 The key is never written anywhere; it lives only in the child's environment.
@@ -132,6 +133,7 @@ DEFAULTS = {
         "context_1m": True,
         "max_turns": 40,
         "timeout": 1500,  # longer than a foreground tool call: the coordinator runs this in the background
+        "setting_sources": None,  # --setting-sources for the child (e.g. "project"); null keeps every source
     },
 }
 # Presets for the cheap tier. "glm" is the default: the budget level's table
@@ -868,6 +870,23 @@ def _int_arg(args, name, default):
     return int(v)
 
 
+def mcp_servers(card_path):
+    """The card's MCP file (`intake.py card` writes <id>-mcp.json beside <id>.md):
+    (path, server names) when it exists and parses to an object with an object under
+    "mcpServers", else None (missing, unreadable, malformed). Only the names leave
+    this function: a server config can hold API keys, so its contents are never
+    printed or logged."""
+    p = Path(card_path).with_name(Path(card_path).stem + "-mcp.json")
+    try:
+        data = json.loads(p.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    servers = data.get("mcpServers") if isinstance(data, dict) else None
+    if not isinstance(servers, dict):
+        return None
+    return p, [str(name) for name in servers]
+
+
 def run(args):
     cwd = args.get("--cwd") or os.getcwd()
     cfg = load_config(cwd, no_bs=True if args.get("--no-bs") else None)
@@ -929,11 +948,29 @@ def run(args):
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
         role = agent_text(rung) if read_only else ""
         fh.write((role + "\n\n" if role else "") + contract_text() + "\n")
+    # The card's MCP servers, and only those: --strict-mcp-config with a file (never
+    # inline JSON - an npm `claude.cmd` shim mangles such arguments). Without a usable
+    # sibling file the child gets an empty one, so it loads no servers at all.
+    temps = [Path(contract_file)]
+    mcp = mcp_servers(card_path)
+    if mcp:
+        mcp_file, mcp_names = mcp
+    else:
+        fd, mcp_file = tempfile.mkstemp(prefix="fl-mcp-", suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write('{"mcpServers": {}}')
+        temps.append(Path(mcp_file))
+        mcp_names = []
+    mcp_tools = "".join(f",mcp__{name}" for name in mcp_names)
     cmd = [exe, "-p", "--model", "sonnet", "--output-format", "json", "--max-turns", str(max_turns),
            "--permission-mode", "acceptEdits",
-           "--allowedTools", TOOLS_READ_ONLY if read_only else TOOLS,
+           "--allowedTools", (TOOLS_READ_ONLY if read_only else TOOLS) + mcp_tools,
            "--disallowedTools", DISALLOWED_READ_ONLY if read_only else DISALLOWED,
+           "--strict-mcp-config", "--mcp-config", str(mcp_file), "--disable-slash-commands",
            "--append-system-prompt-file", contract_file]
+    sources = cfg["openrouter"].get("setting_sources")
+    if isinstance(sources, str) and sources.strip():  # null keeps the default: every source
+        cmd += ["--setting-sources", sources]
     usage_before = usage_usd(cfg, key)
     note_usage_baseline(root, usage_before, cfg["openrouter"].get("slug") or "openrouter")
     marker = ladder_state.state_dir(root) / f"external-{safe}.lock"  # "this card is running", for the cost note
@@ -969,7 +1006,7 @@ def run(args):
                 break
             busy_models.append(m)
     finally:
-        for f in (Path(contract_file), marker):
+        for f in (*temps, marker):
             try:
                 f.unlink()
             except OSError:
