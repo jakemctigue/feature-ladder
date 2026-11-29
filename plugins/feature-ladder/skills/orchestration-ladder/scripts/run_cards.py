@@ -91,19 +91,26 @@ def tail(text, n):
 
 
 def changed_files(packet):
-    """Paths named in the packet's Changed: section ('none'/'unknown' = no claim)."""
+    """Paths named in the packet's Changed: section. Workers write prose there
+    ("none (read-only task; no files edited, created or deleted)"), so only a
+    token that looks like a path counts: it has a slash or a file extension.
+    A section that opens with none/unknown is no claim at all."""
     m = re.search(r"^Changed:(.*?)(?=^Checks run:|\Z)", packet, re.M | re.S)
     if not m:
         return []
+    text = m.group(1)
+    if re.match(r"\s*(?:[-*]\s+)?(?:none|unknown)(?![\w./\-])", text, re.I):
+        return []
+    text = re.sub(r"\([^)]*\)", " ", text)
     out = []
-    for line in m.group(1).splitlines():
-        for part in re.split(r",\s+", line.strip()):
-            part = re.sub(r"^(?:[-*]\s+)+", "", part.strip()).strip("`")
-            if not part or part.endswith(":") or part.lower() == "none" or part.lower().startswith("unknown"):
-                continue
-            path = re.split(r":\d|\s", part, maxsplit=1)[0].strip("`").rstrip(",;")
-            if path and path not in out:
-                out.append(path)
+    for token in re.split(r"[\s,;]+", text):
+        if token.endswith(":"):  # a heading above a nested list ("src/:"), not a file
+            continue
+        path = re.split(r":\d", token.strip("`'\"*"), maxsplit=1)[0].rstrip(":.,;")
+        if not path or path.lower() in ("none", "unknown"):
+            continue
+        if ("/" in path or "\\" in path or re.search(r"\.[A-Za-z0-9]{1,6}$", path)) and path not in out:
+            out.append(path)
     return out
 
 
