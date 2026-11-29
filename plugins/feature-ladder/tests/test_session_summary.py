@@ -89,11 +89,11 @@ class PerThread(Base):
         maps, other = s["threads"]
         self.assertIsNone(maps["ctx_per_turn"])                 # turns 0
         self.assertIsNone(maps["write_share"])                  # no tokens at all
-        self.assertEqual(maps["turn_budget"], 20)               # no history: run.json says S, worker row
+        self.assertEqual(maps["turn_budget"], 30)               # no history: run.json says S, worker row
         self.assertIsNone(other["turn_budget"])                 # run.json's slug is not "other"
         self.assertEqual(s["features_weighted"], {"maps": 500, "other": 500})
         text = ss.render(s)
-        self.assertIn("| 0 | - | - | 0/20 |", text)
+        self.assertIn("| 0 | - | - | 0/30 |", text)
         self.assertIn("| 3 | 0 | - | - |", text)   # ctx 0 of 3 turns, no tokens for a share
         self.assertNotIn("First-pass acceptance", text)         # no history, nothing to report
 

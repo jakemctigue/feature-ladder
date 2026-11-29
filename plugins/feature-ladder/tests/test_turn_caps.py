@@ -1,4 +1,4 @@
-"""Turn caps follow the feature size: the card's max_turns (S 20 / M 30 / L 40), the
+"""Turn caps follow the feature size: the card's max_turns (S 30 / M 30 / L 40), the
 --max-turns on the runner command, a worker that hits its cap returning `partial`, and
 the external coordinator reading budget.coordinator_turns.
 
@@ -52,7 +52,7 @@ class CardRoute(unittest.TestCase):
         return json.JSONDecoder().raw_decode(out)[0]
 
     def test_max_turns_follows_the_size(self):
-        for task, size, turns in ((S_TASK, "S", 20), (M_TASK, "M", 30), (L_TASK, "L", 40)):
+        for task, size, turns in ((S_TASK, "S", 30), (M_TASK, "M", 30), (L_TASK, "L", 40)):
             r = self.card(task)
             self.assertEqual((r["size"], r["max_turns"]), (size, turns), r)
 
@@ -60,7 +60,7 @@ class CardRoute(unittest.TestCase):
         cmd = intake.runner_command(Path("w.py"), Path("c.md"), "T1", "implementer", 5, False, 30)
         self.assertTrue(cmd.endswith("--rung implementer --score 5 --max-turns 30"), cmd)
         self.assertNotIn("--max-turns", intake.runner_command(Path("w.py"), Path("c.md"), "T1", "implementer"))
-        self.assertEqual(intake.WORKER_TURNS, {"S": 20, "M": 30, "L": 40})
+        self.assertEqual(intake.WORKER_TURNS, {"S": 30, "M": 30, "L": 40})
 
 
 class WorkerCap(unittest.TestCase):

@@ -16,7 +16,7 @@ Usage
               "cards": [{"id": "T1", "card_file": "<Task Card .md>",
                          "runner": "external" | "plan",
                          "agent": "implementer", "score": 6, "size": "S",
-                         "max_turns": 20, "no_bs": false,
+                         "max_turns": 30, "no_bs": false,
                          "checks": ["<cmd>", ...], "scope": ["<path>", ...]}]}
 
 Per card: worker -> (exit 3 on an external card: once more as the plan runner,

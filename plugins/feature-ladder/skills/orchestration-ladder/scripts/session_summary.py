@@ -60,7 +60,7 @@ PROVIDERS = (("(openrouter)", "OpenRouter"), ("(openclaude)", "OpenRouter"), ("(
 # cache reads are nearly free, cache writes cost a premium, output tokens the most.
 WEIGHTS = {"input": 1, "cache_read": 0.1, "cache_write": 1.25, "output": 5}
 # Turns a thread of each size may spend: the coordinator and everyone it spawns.
-TURN_BUDGET = {"coordinator": {"S": 12, "M": 20, "L": 24}, "worker": {"S": 20, "M": 30, "L": 40}}
+TURN_BUDGET = {"coordinator": {"S": 12, "M": 20, "L": 24}, "worker": {"S": 30, "M": 30, "L": 40}}
 SIZES = ("S", "M", "L")
 BANDS = ("0-3", "4-6", "7-10", "11-14", "15+", "unscored")
 

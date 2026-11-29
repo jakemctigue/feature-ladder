@@ -455,7 +455,7 @@ def codex_recommendation(fields, text, route):
 # is the hard ceiling over all of them.
 COORDINATOR_TURNS = {"S": 12, "M": 20, "L": 24}
 # Worker turns per size: the cap each worker gets, whatever the provider.
-WORKER_TURNS = {"S": 20, "M": 30, "L": 40}
+WORKER_TURNS = {"S": 30, "M": 30, "L": 40}
 WORKERS = {"S": 1, "M": 2, "L": 4}
 
 

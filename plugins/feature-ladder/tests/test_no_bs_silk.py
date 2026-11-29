@@ -204,7 +204,7 @@ class AppCard(Temp):
         runner = r["runner"]
         self.assertEqual((runner["kind"], runner["provider"], runner["model"]), ("external", "silk", KIMI))
         self.assertEqual(runner["fallback"], HY4)
-        self.assertTrue(runner["command"].endswith("--score 7 --no-bs --max-turns 20"), runner["command"])
+        self.assertTrue(runner["command"].endswith("--score 7 --no-bs --max-turns 30"), runner["command"])
 
     def test_card_without_the_flag_stays_off_silk(self):
         r = self.card(self.bare_repo())
@@ -214,7 +214,7 @@ class AppCard(Temp):
     def test_a_no_bs_run_file_puts_the_flag_on_the_command_too(self):
         r = self.card(self.repo(switches=["no_bs"]))
         self.assertEqual(r["runner"]["model"], KIMI)
-        self.assertTrue(r["runner"]["command"].endswith("--no-bs --max-turns 20"), r["runner"]["command"])
+        self.assertTrue(r["runner"]["command"].endswith("--no-bs --max-turns 30"), r["runner"]["command"])
 
     def test_run_accepts_no_bs(self):
         args = ew.parse(["--card", "c.md", "--id", "T1", "--no-bs", "--score", "7"])
