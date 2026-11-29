@@ -14,7 +14,6 @@ REFS = PLUGIN / "references"
 LIMIT = 8192
 CORES = [PLUGIN / "commands" / "feature.md", PLUGIN / "agents" / "coordinator.md",
          PLUGIN / "skills" / "orchestration-ladder" / "SKILL.md"]
-APP = REPO / "claude-app" / "model-ladder-router" / "SKILL.md"
 
 
 def text(path):
@@ -35,15 +34,8 @@ class Sizes(unittest.TestCase):
     def test_each_core_is_at_most_8192_bytes(self):
         for path in CORES:
             with self.subTest(core=path.name):
-                self.assertLessEqual(len(path.read_bytes()), LIMIT)
-
-    def test_the_retired_claude_app_skill_is_a_short_notice(self):
-        self.assertLessEqual(len(APP.read_bytes()), 1500)
-        body = text(APP)
-        for command in ("/model-router:feature", "/model-router:feature:nobs",
-                        "/model-router:brainstorm", "/model-router:research"):
-            with self.subTest(command=command):
-                self.assertIn(command, body)
+                # Counted with LF endings: a Windows checkout may hold the same file with CRLF.
+                self.assertLessEqual(len(path.read_bytes().replace(b"\r\n", b"\n")), LIMIT)
 
 
 class Commands(unittest.TestCase):

@@ -364,13 +364,66 @@ it.
 
 ### Claude app
 
-The standalone skill `claude-app/model-ladder-router` is retired. The desktop
-app's Code tab installs the same plugin (`model-router@feature-ladder`,
-currently `v1.24.0`) and
-uses the same commands as Claude Code. In a session where the plugin's hooks
-do not run, `commands/feature.md` points to `references/no-hooks.md`: charge
-the session budget with `session_budget.py charge` before each spawn, and
-flush memory with `memory_gate.py flush` after each feature.
+Add the folder `claude-app/model-ladder-router/` (its `SKILL.md` and
+`references/app-differences.md`) as a skill on your account. The session needs
+code execution and network access to GitHub.
+
+The skill holds no procedure of its own. At the start of a conversation it
+downloads this repository at one pinned release tag (currently `v1.24.0`),
+unpacks the plugin folder into `.feature-ladder/v1.24.0/`, and then follows
+the plugin's own command and coordinator files from that copy, so the app and
+Claude Code run the same scripts and the same instructions.
+`references/app-differences.md` says how each plugin mechanism is done by hand
+in a session that has no hooks and no plugin agents.
+
+**Using it.** Name the skill, then a sub-command, then the request. The
+sub-commands are the plugin's commands:
+
+| Say | Same as |
+|---|---|
+| `model-ladder-router feature <request>` (or just the request) | `/model-router:feature` |
+| `model-ladder-router feature:nobs <request>` | `/model-router:feature:nobs` |
+| `model-ladder-router brainstorm <request>` | `/model-router:brainstorm` |
+| `model-ladder-router brainstorm --from [app-slug] [feature-id]` | `/model-router:brainstorm --from ...` |
+| `model-ladder-router research <question>` | `/model-router:research` |
+| `model-ladder-router route`, `scope`, `skills`, `workers`, `recall`, `wrap`, `codex-review` | the plugin command of the same name |
+
+The switches `--brainstorm`, `--from-brainstorm` and `--no-bs` on `feature`
+still work.
+
+**Getting good results.**
+
+- **Pick the model before you start.** The first feature of a conversation
+  asks which model orchestrates: Opus 5.5 at xhigh effort or Fable 5.2. The
+  app cannot change the model of a running conversation, so set the model
+  picker to the one you intend to answer with. If the two differ, the skill
+  says so once and carries on.
+- **Answer once.** The skill asks everything it needs in one round: the
+  orchestrator, how many subagents the whole conversation may start (Small
+  1-2, Medium 3-4, Large up to 8), and only the facts about the request that
+  are uncertain and would change the model. Say "just go" to take the
+  recommended options. After that it does not stop to ask again.
+- **One conversation is one coding session.** The subagent budget, the
+  downloaded copy and the end-of-session summary all belong to the
+  conversation. Start a new conversation for unrelated work.
+- **One feature per request.** A feature is the change and its tests. For a
+  whole app, use `brainstorm`: it settles every detail first and queues the
+  features, and "build the next feature of the app" continues the queue in a
+  later conversation.
+- **Work in a folder, ideally a git repository.** Branches and draft pull
+  requests are made only when the folder is a git repository and the `gh` CLI
+  is signed in; otherwise those steps are skipped and the skill says so.
+- **Keys decide what is available.** `OPENROUTER_API_KEY` plus the Claude CLI
+  on the machine gives the GLM tier; without them those cards run on Claude
+  subagents and the route says why. `SILK_API_KEY` is needed for
+  `feature:nobs`. Memory needs `HINDSIGHT_API_KEY` or a Hindsight connector;
+  with neither, the skill says once that memory is off. Keys are read from the
+  environment, the repository's `.env`, or `~/.claude/feature-ladder/.env`.
+- **If the session cannot start subagents,** the skill still routes: it tells
+  you the rung, the model and effort to switch to, and the skills to use.
+- **End with `wrap`.** It prints the session summary (every thread, its model
+  and cost), writes any queued memory, and runs the Codex review only if you
+  ask for it.
 
 ### Hindsight (memory)
 
@@ -1197,12 +1250,21 @@ here is stdlib Python; nothing calls a model.
 
 ## Claude Code vs Claude app
 
-The same plugin serves both: the desktop app's Code tab installs
-`model-router@feature-ladder` and runs the same commands as Claude Code.
-What differs without the plugin's hooks: the session budget is charged by
-running `session_budget.py charge` before each spawn, and memory is flushed
-with `memory_gate.py flush` after each feature, instead of both happening
-automatically.
+| | Claude Code plugin | Claude app skill |
+|---|---|---|
+| Instructions | the plugin's `commands/`, `agents/`, `references/` | the same files, downloaded at the pinned tag |
+| How you start a run | `/model-router:feature`, `:feature:nobs`, `:brainstorm`, `:research` ... | the skill plus the same sub-command names |
+| Deterministic routing (`route.py`) and skill selection (`select_skills.py`) | yes | yes, same scripts and rules |
+| Intake (ask once, up front) | scoper agent and question cards | same script; the conversation does the scout's work and asks in chat |
+| Coordinator | a coordinator agent (GLM 5.3 by default, or Fable 5.2 or Opus 5.5) | the conversation itself (Opus 5.5 xhigh or Fable 5.2) |
+| Workers | plugin agents (`model-router:implementer` ...) | general-purpose subagents given the same agent file as their brief |
+| Running and verifying cards (`run_cards.py`, `verify.py`) | yes | yes; cards for Claude subagents are started and verified by the conversation when the Claude CLI is not on the machine |
+| Session subagent budget | enforced by a spawn hook | `session_budget.py charge` before each subagent |
+| Outside-repo commands | logged by the audit hook; the secret-printing guard is a hook | classified with `irreversible.py classify` before they run |
+| GLM tier through OpenRouter, Silk with `feature:nobs` | yes | yes, when the Claude CLI and a key are on that machine |
+| Hindsight memory | plugin MCP server, per-repository bank via hooks | `recall.py` with a key, or a Hindsight connector; same bank resolver and write gate |
+| Branches, checkpoint PRs, merge with `review: pending` | yes | only in a git repository with `gh` |
+| Token ledger and session summary | `SubagentStop` hook records every thread | external workers are recorded; Claude subagents started by the conversation are not |
 
 ---
 
@@ -1230,7 +1292,7 @@ plugins/feature-ladder/
   tests/                               unittest suite; fixtures/ holds the golden corpora
   hooks/                               bank resolution and memory gate, session budget and spawn rules, retain gate, token ledger, outside-repo audit log
   hindsight/                           self-host env, start script, round-trip test
-claude-app/model-ladder-router/        retirement notice for the old Claude app skill
+claude-app/model-ladder-router/        the Claude app skill: a bootstrap that fetches and follows the plugin
 ```
 
 Run the whole suite with
