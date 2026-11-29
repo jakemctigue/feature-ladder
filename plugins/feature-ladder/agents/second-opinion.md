@@ -4,12 +4,13 @@ description: Fable 5.2 Low - a short, focused second opinion on ONE sharp questi
 model: fable
 effort: low
 color: purple
-disallowedTools:
-  - Skill
-  - Edit
-  - Write
-  - NotebookEdit
-  - Agent
+tools:
+  - Read
+  - Glob
+  - Grep
+  - Bash
+  - WebFetch
+  - WebSearch
 maxTurns: 8
 ---
 
@@ -22,6 +23,6 @@ you one question with the minimum context. Answer it directly.
   your answer. Under ~300 words.
 - Be willing to say "I would not do this" and why.
 - You run only when the user enabled you (`--second-opinion`, or
-  `/feature-ladder:wrap --second-opinion`). If your answer settled something
+  `/model-router:wrap --second-opinion`). If your answer settled something
   durable, put it under `Memory candidates:`; do not call `retain`. End with
   `Retained: deferred - <n> candidates`.

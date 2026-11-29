@@ -3,7 +3,7 @@
 Pins: the brainstorm asks as many questions as it takes (no cap on the first
 round; follow-up rounds for details still open or newly needed, bounded by
 MAX_ROUNDS, all before anything is built); a concluded sheet hands its queue
-to /feature-ladder:feature --from-brainstorm (by slug, by feature id, and a
+to /model-router:feature --from-brainstorm (by slug, by feature id, and a
 plan-only sheet can be built later); `remember` turns the settled
 architecture into one gate-passing fact per detail, queued apart from the
 per-session cap and tagged `architecture`; and recall gives a feature the
@@ -19,6 +19,8 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+
+import prompt_files as pf  # noqa: E402  (the prompt cores and their references)
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -103,7 +105,7 @@ class AsManyQuestionsAsItTakes(Base):
                       "covers": ["sharing_invites"]})
         built = json.loads(self.run_cli("features", path, self.write("ff.json", {"features": feats})).stdout)
         self.assertEqual(built["next_step"], "build", built["revise_because"])
-        self.assertEqual(built["handoff"]["command"], f"/feature-ladder:feature --from-brainstorm {self.slug}")
+        self.assertEqual(built["handoff"]["command"], f"/model-router:feature --from-brainstorm {self.slug}")
 
     def test_follow_up_rounds_are_bounded_then_proposals_stand(self):
         app = self.confirm(ANSWERS)
@@ -163,7 +165,7 @@ class HandOff(Base):
         self.assertIn("handoff.question", waiting["note"])
         later = self.next("--build", "plan")                  # "Not now"
         self.assertIsNone(later["feature"])
-        self.assertIn(f"/feature-ladder:feature --from-brainstorm {self.slug}", later["note"])
+        self.assertIn(f"/model-router:feature --from-brainstorm {self.slug}", later["note"])
         self.assertIsNone(self.load(app)["handoff"]["question"])
         now = self.next("--app", self.slug, "--build", "all")   # what --from-brainstorm runs
         self.assertEqual(now["feature"]["id"], "household-model")
@@ -171,7 +173,7 @@ class HandOff(Base):
     def test_the_readable_sheet_says_how_to_continue(self):
         app = self.confirm(ANSWERS)
         md = Path(app["readable"]).read_text(encoding="utf-8")
-        self.assertIn(f"`/feature-ladder:feature --from-brainstorm {self.slug}`", md)
+        self.assertIn(f"`/model-router:feature --from-brainstorm {self.slug}`", md)
 
 
 class ArchitectureMemory(Base):
@@ -301,12 +303,12 @@ class Wiring(unittest.TestCase):
         return REPO.joinpath(*parts).read_text(encoding="utf-8")
 
     def test_the_feature_command_takes_a_concluded_brainstorm(self):
-        feature = self.read("plugins", "feature-ladder", "commands", "feature.md")
+        feature = pf.with_refs(pf.PLUGIN / "commands" / "feature.md")
         self.assertIn("| `--from-brainstorm", feature)
         self.assertIn("[--from-brainstorm", feature.split("---")[1])
         for step in ("B followup", "B refine", "B remember", "--from-brainstorm"):
             self.assertIn(step, feature)
-        app = self.read("claude-app", "model-ladder-router", "SKILL.md")
+        app = pf.all_refs()
         for step in ("B followup", "B refine", "B remember", "--from-brainstorm"):
             self.assertIn(step, app)
 

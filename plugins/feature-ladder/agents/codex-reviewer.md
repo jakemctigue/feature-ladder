@@ -4,14 +4,11 @@ description: Haiku Low driver for the cross-model rung. Runs OpenAI Codex (offic
 model: haiku
 effort: low
 color: orange
-disallowedTools:
-  - Skill
-  - Edit
-  - Write
-  - NotebookEdit
-  - Agent
-  - WebSearch
-  - WebFetch
+tools:
+  - Read
+  - Glob
+  - Grep
+  - Bash
 maxTurns: 10
 ---
 
@@ -42,4 +39,4 @@ and hand back what Codex found, verbatim.
 4. Never edit, revert, or delete files, even if Codex changed something it
    should not have. The coordinator decides.
 
-End with: `Retained: none - findings are triaged at /feature-ladder:wrap`
+End with: `Retained: none - findings are triaged at /model-router:wrap`

@@ -33,7 +33,7 @@ Three deterministic steps (the scoper agent fills the judgment in between):
           The output also carries `budget` (binding: workers, design step,
           coordinator turns; never a review, a scribe or a Fable call),
           `codex` ({"review": false, "at_wrap": [...]}: reviews never run
-          during a feature; the hints say why /feature-ladder:wrap --review
+          during a feature; the hints say why /model-router:wrap --review
           may be worth it at the end of the session), `switches` and
           `secrets` (names the feature needs, never values). A
           `session_agents` decision sets the session's subagent budget.
@@ -56,9 +56,18 @@ Three deterministic steps (the scoper agent fills the judgment in between):
           no active run.json (the Claude app); the runner command it prints
           then carries --no-bs too, so the worker runs on the same model.
 
+  go      "<request>" [--cwd DIR] [--id T1] [--fields JSON] [--paths P ...]
+          [--no-bs] [--app]
+          One call from request to card when nothing needs asking: scan,
+          merge --fields, recall, decide, apply, card and confidence, all in
+          process. Prints one JSON object: {"fast": true, intake, route,
+          skills_block, memory, confidence, plan_card} when decide lists no
+          question, else {"fast": false, proposal, decide} so the caller can
+          ask and continue with `apply` as today.
+
   find    "<request>" [--cwd DIR] [--mark]
           Prints the path of a confirmed, not-yet-used intake for exactly this
-          request text (from /feature-ladder:scope or a run that never
+          request text (from /model-router:scope or a run that never
           started); prints nothing if there is none. It only looks: the run
           that builds from the intake uses it up (`pr_checkpoint.py start
           --intake` stamps it), so scoping twice changes nothing. --mark uses
@@ -429,7 +438,7 @@ ALGORITHMIC = ["algorithm", "parser", "lexer", "compiler", "interpreter", "sched
 
 def codex_recommendation(fields, text, route):
     """Deterministic. A feature run never reviews: Codex, adversarial tests and
-    second opinions are an end-of-session step (/feature-ladder:wrap --review).
+    second opinions are an end-of-session step (/model-router:wrap --review).
     The hints only say why that step may be worth scheduling."""
     hints = []
     if route.get("size") == "L" or route.get("model") == "opus":
@@ -445,6 +454,8 @@ def codex_recommendation(fields, text, route):
 # Coordinator turns per size. The coordinator's maxTurns (agents/coordinator.md)
 # is the hard ceiling over all of them.
 COORDINATOR_TURNS = {"S": 12, "M": 20, "L": 24}
+# Worker turns per size: the cap each worker gets, whatever the provider.
+WORKER_TURNS = {"S": 30, "M": 30, "L": 40}
 WORKERS = {"S": 1, "M": 2, "L": 4}
 
 
@@ -1060,7 +1071,7 @@ def skill_flags(task):
     return {k: True for k in FLAG_NAMES if router._flag(task.get(k))}
 
 
-def runner_command(worker_script, card_file, tid, agent, score=None, no_bs=False):
+def runner_command(worker_script, card_file, tid, agent, score=None, no_bs=False, max_turns=None):
     """The external-worker command, on the interpreter that is running now
     (`python3` is missing or a Store stub on stock Windows). The score picks the
     tier's model under --no-bs (the intermediate band goes to Kimi K3.1 Pro);
@@ -1068,7 +1079,66 @@ def runner_command(worker_script, card_file, tid, agent, score=None, no_bs=False
     run.json to stay on Silk Compute (the Claude app often has none)."""
     cmd = f'"{sys.executable}" "{worker_script}" run --card "{card_file}" --id {tid} --rung {agent}'
     cmd += f" --score {int(score)}" if isinstance(score, (int, float)) else ""
-    return cmd + (" --no-bs" if no_bs else "")
+    cmd += (" --no-bs" if no_bs else "")
+    return cmd + (f" --max-turns {max_turns}" if isinstance(max_turns, int) and not isinstance(max_turns, bool) else "")
+
+
+def route_card(task, no_bs=False, root=None):
+    """Route one task and add max_turns and the runner (an external worker
+    when the GLM tier is set up and takes the rung, else a subagent). Shared
+    by `card` and `go`; routing must never fail because of the tier check."""
+    r = router.route(task)
+    r["max_turns"] = WORKER_TURNS.get(r.get("size"), WORKER_TURNS["L"])
+    root = Path(root) if root is not None else state_root(os.getcwd())
+    tid = re.sub(r"[^A-Za-z0-9_-]", "-", str(task.get("id") or "task"))
+    # The GLM tier: T0 and small T2 run on GLM 5.3 Flash through
+    # OpenRouter whenever it is set up (workers "auto", the default, or
+    # "openrouter"); otherwise on the Claude rung the router named.
+    # A run started with --no-bs moves the tier to Silk Compute, which
+    # also takes the intermediate T2 band (Kimi K3.1 Pro).
+    try:
+        import external_worker as ew
+        cfg = ew.load_config(str(root), no_bs=True if no_bs else None)
+        takes = ew.takes(cfg, r)
+        tier = "Silk Compute (--no-bs)" if cfg.get("no_bs") else "GLM tier"
+        ready, why = ew.available(cfg, str(root)) if takes else (False, "")
+        if takes and cfg.get("workers") in ("auto", "openrouter") and ready:
+            card_file = root / ".feature-ladder" / "cards" / f"{tid}.md"
+            r["runner"] = {"kind": "external", "provider": cfg["openrouter"].get("slug") or "openrouter",
+                           "model": ew.model_for(cfg, r["agent"], r.get("effort"), score=r.get("score")),
+                           "card_file": str(card_file),
+                           "command": runner_command(ew.HERE / "external_worker.py", card_file, tid,
+                                                     r["agent"], r.get("score"), bool(cfg.get("no_bs")),
+                                                     r["max_turns"])}
+            fb = ew.fallback_for(cfg, r["runner"]["model"])
+            if fb:
+                r["runner"]["fallback"] = fb
+        else:
+            r["runner"] = {"kind": "subagent"}
+            if takes:
+                r["runner"]["note"] = (f"{tier} off: workers=claude" if cfg.get("workers") == "claude"
+                                       else f"{tier} unavailable: {why}")[:160]
+    except Exception as e:  # noqa: BLE001 - routing must never fail because of this
+        r["runner"] = {"kind": "subagent", "note": f"external worker config ignored: {e}"[:160]}
+    return r
+
+
+def select_card_skills(task, route, tid, root, cwd=None):
+    """Run the skill selector for one routed task and return the
+    "## Skills for this task" block (the selector also writes the skill text
+    to <root>/.feature-ladder/cards/<tid>-skills.md for the worker to read)."""
+    sel = {"role": route["agent"], "kind": task.get("kind", "code"), "paths": task.get("paths", []),
+           "text": task.get("text", ""), "flags": skill_flags(task), "add": task.get("add", []),
+           "exclude": task.get("exclude", [])}
+    selector = Path(__file__).resolve().parents[2] / "skill-selector" / "scripts" / "select_skills.py"
+    out = Path(root) / ".feature-ladder" / "cards" / f"{tid}-skills.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    res = subprocess.run([sys.executable, str(selector), "--inject", "--out", str(out),
+                          "--mcp-out", str(out.with_name(f"{tid}-mcp.json")), json.dumps(sel)],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace",
+                         cwd=str(cwd) if cwd else None)  # the repo whose .mcp.json and rules apply
+    return res.stdout if res.returncode == 0 else \
+        "## Skills for this task\nNone selected (selector error: " + res.stderr.strip()[-200:] + ")\n"
 
 
 def _load(path):
@@ -1123,49 +1193,106 @@ def main(argv):
             task = json.loads(" ".join(rest))
             if not isinstance(task, dict):
                 raise ValueError("the task must be a JSON object")
-            r = router.route(task)
-            sel = {"role": r["agent"], "kind": task.get("kind", "code"), "paths": task.get("paths", []),
-                   "text": task.get("text", ""), "flags": skill_flags(task), "add": task.get("add", []),
-                   "exclude": task.get("exclude", [])}
-            root = state_root(os.getcwd())
             tid = re.sub(r"[^A-Za-z0-9_-]", "-", str(task.get("id") or "task"))
-            # The GLM tier: T0 and small T2 run on GLM 5.3 Flash through
-            # OpenRouter whenever it is set up (workers "auto", the default, or
-            # "openrouter"); otherwise on the Claude rung the router named.
-            # A run started with --no-bs moves the tier to Silk Compute, which
-            # also takes the intermediate T2 band (Kimi K3.1 Pro).
-            try:
-                import external_worker as ew
-                cfg = ew.load_config(str(root), no_bs=True if no_bs else None)
-                takes = ew.takes(cfg, r)
-                tier = "Silk Compute (--no-bs)" if cfg.get("no_bs") else "GLM tier"
-                ready, why = ew.available(cfg, str(root)) if takes else (False, "")
-                if takes and cfg.get("workers") in ("auto", "openrouter") and ready:
-                    card_file = root / ".feature-ladder" / "cards" / f"{tid}.md"
-                    r["runner"] = {"kind": "external", "provider": cfg["openrouter"].get("slug") or "openrouter",
-                                   "model": ew.model_for(cfg, r["agent"], r.get("effort"), score=r.get("score")),
-                                   "card_file": str(card_file),
-                                   "command": runner_command(ew.HERE / "external_worker.py", card_file, tid,
-                                                             r["agent"], r.get("score"), bool(cfg.get("no_bs")))}
-                    fb = ew.fallback_for(cfg, r["runner"]["model"])
-                    if fb:
-                        r["runner"]["fallback"] = fb
-                else:
-                    r["runner"] = {"kind": "subagent"}
-                    if takes:
-                        r["runner"]["note"] = (f"{tier} off: workers=claude" if cfg.get("workers") == "claude"
-                                               else f"{tier} unavailable: {why}")[:160]
-            except Exception as e:  # noqa: BLE001 - routing must never fail because of this
-                r["runner"] = {"kind": "subagent", "note": f"external worker config ignored: {e}"[:160]}
+            root = state_root(os.getcwd())
+            r = route_card(task, no_bs, root)
             print(json.dumps(r, indent=2))
             print()
-            selector = Path(__file__).resolve().parents[2] / "skill-selector" / "scripts" / "select_skills.py"
-            out = root / ".feature-ladder" / "cards" / f"{tid}-skills.md"
-            out.parent.mkdir(parents=True, exist_ok=True)
-            res = subprocess.run([sys.executable, str(selector), "--inject", "--out", str(out), json.dumps(sel)],
-                                 capture_output=True, text=True, encoding="utf-8", errors="replace")
-            sys.stdout.write(res.stdout if res.returncode == 0 else
-                             "## Skills for this task\nNone selected (selector error: " + res.stderr.strip()[-200:] + ")\n")
+            sys.stdout.write(select_card_skills(task, r, tid, root, repo_root(os.getcwd())[0]))
+            return 0
+        if cmd == "go":
+            # One call from request to card when nothing needs asking: scan,
+            # merge --fields, recall, decide, apply, card, confidence - all in
+            # process, reusing what the other commands run.
+            cwd = opt("--cwd", os.getcwd())
+            tid = re.sub(r"[^A-Za-z0-9_-]", "-", str(opt("--id", "T1")))
+            app = "--app" in rest
+            rest = [a for a in rest if a != "--app"]
+            no_bs = "--no-bs" in rest
+            rest = [a for a in rest if a != "--no-bs"]
+            if "--paths" in rest:  # the paths run to the next --flag (or the end); the request text comes first
+                i = rest.index("--paths")
+                j = next((k for k in range(i + 1, len(rest)) if rest[k].startswith("--")), len(rest))
+                paths, rest = rest[i + 1:j], rest[:i] + rest[j:]
+            else:
+                paths = []
+            given = json.loads(opt("--fields") or "{}")
+            text = " ".join(rest).strip()
+            if not text:
+                raise ValueError("go needs the feature request text")
+            if not isinstance(given, dict):
+                raise ValueError("--fields must be a JSON object of field -> value")
+            unknown = sorted(k for k in given if k not in ALL_FIELDS)
+            if unknown:
+                print(f"intake go: unknown field(s) in --fields: {', '.join(unknown)} "
+                      f"(known: {', '.join(ALL_FIELDS)})", file=sys.stderr)
+                return 2
+            prop = scan(text, cwd)
+            for k, v in given.items():
+                prop["fields"][k] = field(v, "high", "given to intake.py go")
+            root = state_root(prop["repo_root"])
+            _ensure_ignore(root)
+            sdir = ladder_state.state_dir(root)
+            paths = paths or prop["candidate_files"][:6]
+            # Recall (Hindsight) as a subprocess; any failure is "none" and never fatal.
+            code, out_text = _run([sys.executable,
+                                   str(Path(__file__).resolve().parents[2] / "hindsight-memory" / "scripts" / "recall.py"),
+                                   "--query", text, "--paths", *paths,
+                                   "--out", str(sdir / "recall.json")], str(prop["repo_root"]))
+            memory = "Memory: none (recall unavailable)"
+            if code == 0:
+                try:
+                    memory = json.loads(out_text).get("memory") or memory
+                except ValueError:
+                    pass
+            d = decide(prop, "default", 8, app)
+            if d["questions"] or d["decisions"]:  # the caller asks and continues with `apply` as today
+                proposal = sdir / "intake" / f"{prop['slug']}-go.json"
+                ladder_state.write_json(proposal, prop)
+                print(json.dumps({"fast": False, "proposal": str(proposal), "decide": d}, indent=2))
+                return 0
+            result = apply(prop, {})
+            if result["orchestrator"].pop("asked", False):  # the session's answer; a switch is one run only
+                session_budget.set_orchestrator(root, result["orchestrator"]["key"])
+                result["orchestrator"]["source"] = "asked"
+            session_budget.set_run_orchestrator(  # the switch, for the hook; cleared when there is none
+                root, result["orchestrator"]["key"] if result["orchestrator"]["source"] == "switch" else None,
+                prop.get("slug"))
+            if result.get("session_agents"):
+                result["session"] = session_budget.set_size(root, result["session_agents"])
+            out = sdir / "intake" / f"{prop.get('slug', 'feature')}.json"
+            ladder_state.write_json(out, result)
+            result["written_to"] = str(out)
+            final = result["fields"]
+            task = dict(final, id=tid, kind=final.get("kind", "code"), paths=paths,
+                        text=result.get("request") or text)
+            r = route_card(task, no_bs, root)
+            block = select_card_skills(task, r, tid, root, prop["repo_root"])
+            conf = None
+            ccode, ctext = _run([sys.executable,
+                                 str(Path(__file__).resolve().parents[2] / "orchestration-ladder" / "scripts" / "confidence.py"),
+                                 "card", "--action", text[:80], "--paths", *paths, "--size", r.get("size", "S"),
+                                 "--memories", str(sdir / "recall.json")], str(prop["repo_root"]))
+            if ccode in (0, 5):  # 5 is "reshard": still a real score, just below the threshold
+                try:
+                    conf = json.loads(ctext)
+                except ValueError:
+                    conf = None
+            runner = r.get("runner") or {}
+            print(json.dumps({
+                "fast": True,
+                "intake": str(out),
+                "route": r,
+                "skills_block": block,
+                "memory": memory,
+                "confidence": conf,
+                "plan_card": {"id": tid,
+                              "card_file": runner.get("card_file") or str(sdir / "cards" / f"{tid}.md"),
+                              "runner": "external" if runner.get("kind") == "external" else "plan",
+                              "agent": r.get("agent"), "score": r.get("score"), "size": r.get("size"),
+                              "max_turns": r.get("max_turns"), "no_bs": bool(no_bs), "checks": [],
+                              "scope": paths},
+            }, indent=2))
             return 0
         if cmd == "find":
             cwd = opt("--cwd", os.getcwd())

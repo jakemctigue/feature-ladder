@@ -73,8 +73,9 @@ PLUGIN_ROOT = HERE.parents[1].parent  # .../plugins/feature-ladder
 ORCH_DEFAULTS = {"model": "z-ai/glm-5.3", "max_turns": 40, "timeout": 5400}
 # The coordinator runs scripts, writes cards and reports; it writes no feature
 # code. Hindsight recall stays for recall.py's mcp_fallback; retain never runs in a run.
-COORD_TOOLS = "Bash,Read,Write,Edit,Glob,Grep,mcp__plugin_feature-ladder_hindsight__recall"
-COORD_DISALLOWED = "Agent,Task,Skill,WebSearch,WebFetch,NotebookEdit,mcp__plugin_feature-ladder_hindsight__retain"
+COORD_TOOLS = "Bash,Read,Write,Edit,Glob,Grep,mcp__plugin_model-router_hindsight__recall"
+COORD_DISALLOWED = ("Agent,Task,Skill,WebSearch,WebFetch,NotebookEdit,mcp__plugin_model-router_hindsight__retain,"
+                    "mcp__plugin_feature-ladder_hindsight__retain")
 # Long enough for a worker command in the foreground (external_worker's 1500 s and a margin):
 # a print-mode session cannot wait for a background command's notification.
 BASH_TIMEOUT_MS = "1800000"
@@ -104,12 +105,12 @@ PLAN_AGENTS = {"implementer", "senior-implementer", "mechanic", "evidence-collec
                "ultra-investigator"}
 NEVER_DISPATCHED = {"coordinator": "the coordinator does not start another coordinator",
                     "scoper": "the intake scout runs before the coordinator, never inside a run",
-                    "codex-reviewer": "reviews happen once, at /feature-ladder:wrap",
-                    "memory-scribe": "memory is written by memory_gate.py flush at /feature-ladder:wrap"}
+                    "codex-reviewer": "reviews happen once, at /model-router:wrap",
+                    "memory-scribe": "memory is written by memory_gate.py flush at /model-router:wrap"}
 CODING_TOOLS = ["Bash", "Read", "Edit", "Write", "MultiEdit", "Glob", "Grep"]
 WEB_TOOLS = ["WebFetch", "WebSearch"]
 ALWAYS_DISALLOWED = ["Agent", "Task", "Skill", "NotebookEdit",
-                     "mcp__plugin_feature-ladder_hindsight__retain"]
+                     "mcp__plugin_model-router_hindsight__retain", "mcp__plugin_feature-ladder_hindsight__retain"]
 
 
 def config(cwd):
@@ -125,9 +126,9 @@ def _strip_frontmatter(text):
 
 def frontmatter(text):
     """The few keys this script needs from an agent file: model, effort,
-    maxTurns, disallowedTools (a YAML list) and skills."""
+    maxTurns, tools and disallowedTools (YAML lists) and skills."""
     m = re.match(r"^---\s*\n(.*?)\n---", text, re.S)
-    out = {"disallowedTools": [], "skills": []}
+    out = {"disallowedTools": [], "skills": [], "tools": []}
     if not m:
         return out
     key = None
@@ -139,7 +140,7 @@ def frontmatter(text):
         kv = re.match(r"^([A-Za-z]+):\s*(.*)$", line)
         if kv:
             key, val = kv.group(1), kv.group(2).strip().strip("'\"")
-            if key in ("disallowedTools", "skills"):
+            if key in ("disallowedTools", "skills", "tools"):
                 out[key] = [v.strip() for v in val.strip("[]").split(",") if v.strip()] if val else []
             else:
                 out[key] = val
@@ -245,6 +246,14 @@ def _run_slug(root):
     return run.get("slug") if isinstance(run, dict) else None
 
 
+def _budget_turns(root):
+    """The intake's budget.coordinator_turns from run.json when it is a positive int."""
+    run = ladder_state.read_json(ladder_state.state_dir(root) / "run.json")
+    budget = run.get("budget") if isinstance(run, dict) else None
+    turns = budget.get("coordinator_turns") if isinstance(budget, dict) else None
+    return turns if isinstance(turns, int) and not isinstance(turns, bool) and turns > 0 else None
+
+
 def run(args):
     cwd = args.get("--cwd") or os.getcwd()
     cfg, o = config(cwd)
@@ -255,7 +264,7 @@ def run(args):
         return 1
     try:
         timeout = _int(args, "--timeout", o["timeout"])
-        max_turns = _int(args, "--max-turns", o["max_turns"])
+        max_turns = _int(args, "--max-turns", _budget_turns(ew.repo_root(cwd)) or o["max_turns"])
     except ValueError as e:
         print(f"external_coordinator: {e}", file=sys.stderr)
         return 1
@@ -390,13 +399,17 @@ def dispatch(args):
     disallowed = list(dict.fromkeys(ALWAYS_DISALLOWED + fm.get("disallowedTools", [])))
     allowed = [t for t in CODING_TOOLS + (WEB_TOOLS if agent in ("evidence-collector", "second-opinion") else [])
                if t not in disallowed]
+    if fm.get("tools"):  # the agent file's allowlist: nothing outside it is offered
+        allowed = [t for t in allowed if t in fm["tools"]]
     role = with_plugin_root(_strip_frontmatter(text))
-    if "feature-ladder:worker-contract" in fm.get("skills", []) or agent != "integrator":
+    if any(s in fm.get("skills", []) for s in ("model-router:worker-contract", "feature-ladder:worker-contract")) or agent != "integrator":
         role += "\n\n" + ew.contract_text()
     system_file = _write_temp(with_plugin_root(role), f"fl-{agent}-")
+    mcp_file, mcp_tools = ew.mcp_launch(card_path, cwd)
     cmd = [exe, "-p", "--model", model, "--effort", effort, "--output-format", "json", "--max-turns", str(max_turns),
-           "--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed),
-           "--disallowedTools", ",".join(disallowed), "--append-system-prompt-file", system_file]
+           "--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed) + mcp_tools,
+           "--disallowedTools", ",".join(disallowed), "--strict-mcp-config", "--mcp-config", mcp_file,
+           "--disable-slash-commands", "--append-system-prompt-file", system_file]
     root = ew.repo_root(cwd)
     # A Claude rung reads the same filtered Hindsight recall as an OpenRouter card:
     # a Task Card without a Memory: line gets one (the integrator's prompt is not a card).
@@ -412,6 +425,7 @@ def dispatch(args):
             child_exit, stdout, stderr = 127, "", f"could not start {exe}: {e}"
     finally:
         _unlink(system_file)
+        _unlink(mcp_file)
     secs = round(time.time() - t0)
     result = ew.parse_result(stdout) if (stdout or "").strip() else {}
     said = ew.unfence(str(result.get("result") or ""))

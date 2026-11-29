@@ -152,7 +152,7 @@ class Accuracy(unittest.TestCase):
             t = root / "a.jsonl"
             write_lines(t, block_lines("msg_1", {"input_tokens": 3, "output_tokens": 100, "cache_read_input_tokens": 500}, 3)
                         + block_lines("msg_2", {"input_tokens": 2, "output_tokens": 40}, 2))
-            hook(root, {"agent_type": "feature-ladder:implementer", "agent_id": "a1",
+            hook(root, {"agent_type": "model-router:implementer", "agent_id": "a1",
                         "agent_transcript_path": str(t), "cwd": str(root)})
             e = self.entries(root)[0]
             self.assertEqual((e["turns"], e["input"], e["output"], e["cache_read"]), (2, 5, 140, 500))
@@ -179,7 +179,7 @@ class Accuracy(unittest.TestCase):
             t = root / "coord.jsonl"
             write_lines(t, block_lines("m", {"output_tokens": 9}, 1, ts="2026-10-23T13:05:00.000Z"),
                         ts="2026-10-23T13:00:10.000Z")
-            hook(root, {"agent_type": "feature-ladder:coordinator", "agent_id": "c1", "agent_transcript_path": str(t),
+            hook(root, {"agent_type": "model-router:coordinator", "agent_id": "c1", "agent_transcript_path": str(t),
                         "cwd": str(root)})
             self.assertEqual(len(self.entries(root)), 1)
 
@@ -188,7 +188,7 @@ class Accuracy(unittest.TestCase):
             root = make_run(tmp)
             parent = root / "session.jsonl"
             transcript(parent, [{"input_tokens": 100000, "output_tokens": 50000}])
-            hook(root, {"agent_type": "feature-ladder:implementer", "agent_id": "a1",
+            hook(root, {"agent_type": "model-router:implementer", "agent_id": "a1",
                         "transcript_path": str(parent), "cwd": str(root)})
             self.assertEqual(self.entries(root), [])
 

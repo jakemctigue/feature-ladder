@@ -1,5 +1,5 @@
 ---
-description: Research what a requested feature wants from this codebase, without building it and without asking questions. Reuses the intake scan and the Sonnet scout's proposal, the router and the skill selector, then writes and prints a short research brief - what the feature touches, a qualitative cost label per agent (never a number) and what to expect. No Opus, no Fable, at most one evidence-collector call (Inkling through OpenRouter, Haiku when OpenRouter is unavailable); memory is read by a script. Usage - /feature-ladder:research <description>
+description: Research what a requested feature wants from this codebase, without building it and without asking questions. Reuses the intake scan and the Sonnet scout's proposal, the router and the skill selector, then writes and prints a short research brief - what the feature touches, a qualitative cost label per agent (never a number) and what to expect. No Opus, no Fable, at most one evidence-collector call (Inkling through OpenRouter, Haiku when OpenRouter is unavailable); memory is read by a script. Usage - /model-router:research <description>
 argument-hint: <feature description>
 ---
 
@@ -8,7 +8,7 @@ Research (no build) for: $ARGUMENTS
 You (this conversation) run this; do not scope, design or implement anything
 yourself. Use `python` instead of `python3` if that is the interpreter on this
 machine. There are no switches here, no Ask step, and no confirmed intake is
-saved, so a later `/feature-ladder:feature` does its own Ask step.
+saved, so a later `/model-router:feature` does its own Ask step.
 
 ## 1. Reuse
 
@@ -27,7 +27,7 @@ If `.feature-ladder/intake/<slug>-proposal.json` exists for this request text
 Otherwise dispatch the scout; it runs the intake scan itself and writes the
 proposal:
 ```
-Agent(subagent_type="feature-ladder:scoper", model="sonnet", effort="medium", name="feature-scoper",
+Agent(subagent_type="model-router:scoper", model="sonnet", effort="medium", name="feature-scoper",
       prompt="Feature request: <request text>\nMode: auto\nFollow your instructions exactly.")
 ```
 Never use an Opus or Fable agent on this path.
@@ -37,7 +37,7 @@ Never use an Opus or Fable agent on this path.
 The brief builder routes the proposal's values with `ambiguity=1` and
 `blast_radius=1` assumed (no questions are asked) and runs the skill
 selector, so there is nothing to do by hand. To look at the routing alone:
-`/feature-ladder:route` and `/feature-ladder:skills` do the same dry-runs.
+`/model-router:route` and `/model-router:skills` do the same dry-runs.
 
 ## 4. Evidence (only when needed)
 
@@ -57,7 +57,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/orchestration-ladder/scripts/external_work
 ```
 Exit 3 (OpenRouter unavailable, nothing ran) falls back to Haiku:
 ```
-Agent(subagent_type="feature-ladder:evidence-collector", model="haiku", effort="medium", name="research-evidence",
+Agent(subagent_type="model-router:evidence-collector", model="haiku", effort="medium", name="research-evidence",
       prompt="<the same card>")
 ```
 Otherwise dispatch nothing else.
@@ -81,7 +81,7 @@ It writes `.feature-ladder/intake/<slug>-brief.md` and prints it. Pass `--no-bs`
 before `build`'s other flags when the run has it, so the brief labels the cheap
 tiers with the Silk Compute models the runner will use. Show the brief
 as printed, then a `What memory says` line with step 5's `memory` line
-verbatim, then this line: "To build it, run `/feature-ladder:feature
+verbatim, then this line: "To build it, run `/model-router:feature
 <the same request>` (add `--researcher` to see the brief first); the saved
 brief and proposal are reused, and the Ask step is yours."
 

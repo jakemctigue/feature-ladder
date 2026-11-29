@@ -1,5 +1,5 @@
 ---
-description: Choose where the cheap rungs run - GLM 5.3 Flash through OpenRouter (the default whenever a key is present; bills OpenRouter credits, not your Claude plan), TypeSafe's Jev Router instead, or in-session Claude subagents - and check the setup. Usage - /feature-ladder:workers [glm | jev | claude | check | --probe]
+description: Choose where the cheap rungs run - GLM 5.3 Flash through OpenRouter (the default whenever a key is present; bills OpenRouter credits, not your Claude plan), TypeSafe's Jev Router instead, or in-session Claude subagents - and check the setup. Usage - /model-router:workers [glm | jev | claude | check | --probe]
 argument-hint: "[glm | jev | claude | check | --probe]"
 ---
 
@@ -23,9 +23,9 @@ synonym for `glm`. Then run the check below.
   (`python` on Windows). Add `--probe` if the user asked for it; it sends one
   one-token request to each configured model and reports the provider that
   answered and the latency. Add `--no-bs` to check the Silk Compute setup that
-  `/feature-ladder:feature ... --no-bs` uses (its models, fallbacks, balance).
+  `/model-router:feature ... --no-bs` uses (its models, fallbacks, balance).
 
-`--no-bs` is a per-run switch on `/feature-ladder:feature`, not a setting
+`--no-bs` is a per-run switch on `/model-router:feature`, not a setting
 here: nothing in `providers.json` turns Silk on. A `"silk"` block there may
 adjust it (for example `{"silk": {"models": {"mechanic": "<id>"}}}`).
 `FEATURE_LADDER_NO_BS=1` in the environment does the same for one hand-started

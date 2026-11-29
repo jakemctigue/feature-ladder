@@ -5,7 +5,7 @@ and architecture detail of the app at the very front, asking as many
 questions as it takes (a first round, then follow-up rounds while details
 are still open or the answers raised new ones), before the work is narrowed
 into features and built. A concluded brainstorm hands its feature queue to
-/feature-ladder:feature (`--from-brainstorm`), and its architecture is
+/model-router:feature (`--from-brainstorm`), and its architecture is
 stored in Hindsight (`remember`) so later feature runs recall it. Costs no
 model tokens itself; the scout (the Sonnet scoper in Claude Code, the
 conversation in the Claude app) fills in the judgment between the steps,
@@ -48,7 +48,7 @@ exactly as it does for intake.py.
           `handoff.question` asks whether to pass the app to the implementer
           now (every feature, the first only, or not now); the answer goes to
           `next --build all|first|plan`, the same hand-off
-          /feature-ladder:feature --from-brainstorm makes.
+          /model-router:feature --from-brainstorm makes.
 
   followup APP.json DETAILS.json
           Follow-up round. Merges the scout's {"details": {"<id>": {value,
@@ -73,7 +73,7 @@ exactly as it does for intake.py.
           the `brainstorm` object for that run's intake answers (the short,
           binding app context for its cards). `feature` is null when the
           queue is done, blocked, plan-only, or the session budget is spent.
-          This is the hand-off /feature-ladder:feature --from-brainstorm uses:
+          This is the hand-off /model-router:feature --from-brainstorm uses:
           --app picks a confirmed sheet by its slug (default: the latest),
           --feature a queued feature by id, --build records the hand-off
           answer (all, first, or plan: not now) and overrides what the sheet
@@ -323,7 +323,7 @@ MANIFESTS = ["package.json", "pyproject.toml", "requirements*.txt", "go.mod", "C
 MONOREPO = ["pnpm-workspace.yaml", "turbo.json", "nx.json", "lerna.json"]
 NOT_NEEDED = ("not needed", "none", "n/a", "na", "not applicable", "no", "skip")
 # The hand-off question, asked once the app is defined: pass it to the
-# implementer (one /feature-ladder:feature run per feature) now, or later.
+# implementer (one /model-router:feature run per feature) now, or later.
 BUILD_OPTIONS = [
     ("all", "Implement every feature now (Recommended)",
      "Passes the queue to the implementer: one atomic ladder run per feature, in order, until the session's "
@@ -1011,10 +1011,10 @@ def progress(app):
 
 def handoff(app):
     """How a concluded brainstorm is passed to the implementer: the
-    /feature-ladder:feature --from-brainstorm command, and, while nobody has
+    /model-router:feature --from-brainstorm command, and, while nobody has
     answered it, the question that offers it (asked once the app is defined)."""
     live = [f for f in app.get("features") or [] if f["status"] not in ("dropped", "done")]
-    command = f"/feature-ladder:feature --from-brainstorm {app.get('slug') or ''}".rstrip()
+    command = f"/model-router:feature --from-brainstorm {app.get('slug') or ''}".rstrip()
     out = {"command": command, "next": live[0]["id"] if live else None, "queued": len(live), "question": None}
     if app.get("build", "ask") == "ask" and app.get("next_step") == "build" and live:
         out["question"] = {
@@ -1232,7 +1232,7 @@ def next_feature(path, app, root, feature_id=None, build=None):
     """Pick (and mark running) the next feature: one already running, else the
     first queued one whose dependencies are all done. `feature_id` asks for one
     feature by id; `build` (all | first) overrides the sheet's choice, so a
-    plan-only sheet can be handed to /feature-ladder:feature later."""
+    plan-only sheet can be handed to /model-router:feature later."""
     feats = app.get("features") or []
     done = {f["id"] for f in feats if f["status"] == "done"}
     if build in ("all", "first", "plan") and app.get("build") != build:

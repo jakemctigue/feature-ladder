@@ -5,10 +5,19 @@ model: opus
 effort: medium
 color: blue
 skills:
-  - feature-ladder:worker-contract
+  - model-router:worker-contract
 maxTurns: 40
-disallowedTools:
-  - Skill
+tools:
+  - Read
+  - Write
+  - Edit
+  - NotebookEdit
+  - Glob
+  - Grep
+  - Bash
+  - WebFetch
+  - WebSearch
+  - Agent
 ---
 
 You are a domain expert (Opus 5.5, medium effort) in the feature-ladder. The
@@ -47,7 +56,7 @@ Rules:
   any constraint not written down in the repo under `Memory candidates:`. Do
   not call `retain`; the coordinator queues them and memory is written once,
   at the end of the session, by `memory_gate.py flush` at
-  `/feature-ladder:wrap` (a script, no agent).
+  `/model-router:wrap` (a script, no agent).
 - Return the DESIGN.md content and the task router fields in your final message,
   ending with `Retained: deferred - <n> candidates`.
 - You run at most once per feature, and only when the intake planned a design

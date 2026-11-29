@@ -28,11 +28,11 @@
       },
       "expect_dropped": {
         "engineering:debug": "group 'debugging' already filled",
-        "engineering:testing-strategy": "group 'testing' already filled"
+        "engineering:testing-strategy": "over max_chars for this role (100 chars, budget 6000)",
+        "superpowers:test-driven-development": "over max_chars for this role (9424 chars, budget 6000)"
       },
       "expect_order": [
-        "superpowers:systematic-debugging",
-        "superpowers:test-driven-development"
+        "superpowers:systematic-debugging"
       ],
       "expect_unresolved": [],
       "installed": "claude-code",
@@ -375,10 +375,10 @@
         "superpowers:test-driven-development": 21000
       },
       "expect_dropped": {
-        "superpowers:test-driven-development": "over max_chars for this role (21000 chars, budget 20000)"
+        "engineering:testing-strategy": "group 'testing' already filled"
       },
       "expect_order": [
-        "engineering:testing-strategy"
+        "superpowers:test-driven-development"
       ],
       "expect_unresolved": [],
       "installed": "claude-code",

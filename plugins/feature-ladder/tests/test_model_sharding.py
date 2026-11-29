@@ -417,7 +417,8 @@ class Summary(Temp):
         self.assertAlmostEqual(s["totals"]["OpenRouter"]["estimated_usd"], coordinator + 0.016 + 0.016, places=4)
         self.assertEqual(s["openrouter"]["session_charged_usd"], 0.2)   # 1.7 used now, 1.5 at the first thread
         text = ss.render(s)
-        self.assertIn("| add-map / coordinator | coordinator | z-ai/glm-5.3 | OpenRouter | 9 | 412s |", text)
+        self.assertIn("| add-map / coordinator | coordinator | z-ai/glm-5.3 | OpenRouter | 9 | 0 | 0% | - | 412s | "
+                      "100,000 | 2,000 | $0.0098 est. |", text)
         self.assertIn("$0.0160 est.", text)
         self.assertIn("plan (~$0.2200 at API prices)", text)
         self.assertIn("Subagents: 2 of 4", text)

@@ -96,7 +96,10 @@ class Scan(unittest.TestCase):
         self.assertEqual(by_name["data-agent-kit:bigquery-sql"]["aliases"], ["dak:bigquery-sql"])
         self.assertEqual(by_name["folded"]["description"], "Deploys things to Railway.")
         self.assertEqual(report["skills"], cat["count"])
-        self.assertEqual(report["names"], cat["count"] + 2)
+        # the two aliases above, plus the legacy feature-ladder: name of each of this plugin's skills
+        legacy = sum(1 for k in cat["skills"] for a in k["aliases"] if a.startswith("feature-ladder:"))
+        self.assertGreater(legacy, 0)
+        self.assertEqual(report["names"], cat["count"] + 2 + legacy)
 
     def test_report_names_rules_whose_skill_is_gone_and_skills_no_rule_reaches(self):
         fl = self.work / ".feature-ladder"

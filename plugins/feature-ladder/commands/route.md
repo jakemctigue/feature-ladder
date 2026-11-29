@@ -1,5 +1,5 @@
 ---
-description: Dry-run the deterministic complexity router on a task description or JSON and show which rung (model/effort) it would pick. Usage - /feature-ladder:route <task description or JSON>
+description: Dry-run the deterministic complexity router on a task description or JSON and show which rung (model/effort) it would pick. Usage - /model-router:route <task description or JSON>
 argument-hint: <task description or JSON fields>
 ---
 

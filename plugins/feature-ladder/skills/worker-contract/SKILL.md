@@ -17,7 +17,9 @@ return with the reason, never a silent expansion. Merging, pushing the base
 branch and deploying are the coordinator's steps at the end of the feature
 (`pr_checkpoint.py finish`), not part of your card unless it says so.
 
-**Checks.** Run the `Done when:` commands and the repo's lint/format. Quote
+**Checks.** Run the `Done when:` commands and the repo's lint/format. Run
+each one as `python3 ${CLAUDE_PLUGIN_ROOT}/skills/orchestration-ladder/scripts/quiet.py -- "<command>"`:
+a pass prints one line, a failure its last 40 lines. Quote
 real output; `verify.py` re-runs the same commands for acceptance, so never
 report a check you did not run. If a check fails twice for reasons outside
 your task, return `blocked` with the output.
@@ -38,7 +40,7 @@ per line as `[kind] fact` (kind: `decision|convention|pitfall|interface|test-str
 naming the path, identifier or command it is about. Only what a future task
 in this repo would act on; never a summary of what you did.
 The coordinator queues them and memory is written once, at the end of the
-session, by `memory_gate.py flush` at `/feature-ladder:wrap` (a script, no
+session, by `memory_gate.py flush` at `/model-router:wrap` (a script, no
 agent). Never include secrets or personal data, or
 anything already in the repo's docs.
 

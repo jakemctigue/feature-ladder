@@ -256,7 +256,7 @@ def gate(tool, args, root, project):
         return True, "", args
     if short not in ALLOWED_TOOLS:
         return False, (f"feature-ladder: Hindsight '{short}' is not used by the ladder (only recall at the start "
-                       "of a feature and retain at /feature-ladder:wrap). Carry on without it."), args
+                       "of a feature and retain at /model-router:wrap). Carry on without it."), args
     run = _active_run(root)
     if short == "recall":
         key = _recall_key(run)
@@ -284,7 +284,7 @@ def gate(tool, args, root, project):
     # retain
     if run is not None:
         return False, ("feature-ladder: no memory writes during a feature run. Put the fact under "
-                       "'Memory candidates:' as '[kind] fact'; it is written once at /feature-ladder:wrap."), args
+                       "'Memory candidates:' as '[kind] fact'; it is written once at /model-router:wrap."), args
     content = str(args.get("content") or "")
     raw_tags = args.get("tags")
     tags = [str(t) for t in raw_tags] if isinstance(raw_tags, list) else ([str(raw_tags)] if raw_tags else [])
@@ -428,7 +428,7 @@ def flush(root, dry_run=False, emit=False, project=None, auto=False):
         out["architecture"] = [f"[{k}] {f}" for k, f in arch]
     if over:
         out["note"] = (f"{len(over)} line(s) are over the {SESSION_RETAINS}-per-session cap; they stay in the queue "
-                       "for the next /feature-ladder:wrap.")
+                       "for the next /model-router:wrap.")
     if not todo or dry_run or emit:
         out["would_write"] = [f"[{k}] {f}" for k, f, _ in todo]
         if (dry_run or emit) and todo:

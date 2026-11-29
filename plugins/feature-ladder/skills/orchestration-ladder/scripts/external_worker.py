@@ -64,7 +64,7 @@ Configuration, merged in this order (later wins):
       set it per command, nothing here ever saves it):
       the cheap tier moves to Silk Compute (SILK below, adjusted by a "silk"
       block in providers.json). Never a saved default: only runs started with
-      /feature-ladder:feature ... --no-bs, and Claude app features the user
+      /model-router:feature ... --no-bs, and Claude app features the user
       asked to run with --no-bs, use it.
   env FEATURE_LADDER_WORKERS=openrouter|claude, FEATURE_LADDER_WORKER_MODEL=<id>
 
@@ -90,7 +90,8 @@ Whatever the child printed is shown and saved with the key masked ("***").
       },
       "context_1m": true,                        # append [1m] so Claude Code allows 1M context
       "max_turns": 40,
-      "timeout": 1500
+      "timeout": 1500,
+      "setting_sources": null                    # --setting-sources for the child, e.g. "project"; null keeps every source
     }
   }
 The key is never written anywhere; it lives only in the child's environment.
@@ -132,6 +133,7 @@ DEFAULTS = {
         "context_1m": True,
         "max_turns": 40,
         "timeout": 1500,  # longer than a foreground tool call: the coordinator runs this in the background
+        "setting_sources": None,  # --setting-sources for the child (e.g. "project"); null keeps every source
     },
 }
 # Presets for the cheap tier. "glm" is the default: the budget level's table
@@ -192,6 +194,7 @@ EXTERNAL_RUNGS = {"mechanic", "implementer", "evidence-collector"}  # never seni
 # would be denied during a run anyway, and a second recall only spends turns).
 TOOLS = "Bash,Read,Edit,Write,MultiEdit,Glob,Grep"
 DISALLOWED = ("Agent,Task,Skill,WebSearch,WebFetch,NotebookEdit,"
+              "mcp__plugin_model-router_hindsight__recall,mcp__plugin_model-router_hindsight__retain,"
               "mcp__plugin_feature-ladder_hindsight__recall,mcp__plugin_feature-ladder_hindsight__retain")
 # The evidence collector reads and searches; it never edits. A session on a
 # third-party endpoint may not offer WebSearch (an Anthropic server tool) or
@@ -199,6 +202,7 @@ DISALLOWED = ("Agent,Task,Skill,WebSearch,WebFetch,NotebookEdit,"
 READ_ONLY_RUNGS = {"evidence-collector"}
 TOOLS_READ_ONLY = "Bash,Read,Glob,Grep,WebFetch,WebSearch"
 DISALLOWED_READ_ONLY = ("Agent,Task,Skill,Edit,Write,MultiEdit,NotebookEdit,"
+                        "mcp__plugin_model-router_hindsight__recall,mcp__plugin_model-router_hindsight__retain,"
                         "mcp__plugin_feature-ladder_hindsight__recall,mcp__plugin_feature-ladder_hindsight__retain")
 # The child's own words when OpenRouter turned the request away: nothing ran, so the
 # card should fall back to a subagent (exit 3) instead of being reported as an error.
@@ -868,6 +872,54 @@ def _int_arg(args, name, default):
     return int(v)
 
 
+def mcp_names(card_path):
+    """Server names from the card's MCP file (`intake.py card` writes <id>-mcp.json
+    beside <id>.md; a retry card <id>-retry.md uses its original's file): the list
+    under "servers", [] when the file is missing, unreadable or malformed."""
+    stem = Path(card_path).stem
+    stem = stem[:-len("-retry")] if stem.endswith("-retry") else stem
+    try:
+        data = json.loads(Path(card_path).with_name(stem + "-mcp.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return []
+    names = data.get("servers") if isinstance(data, dict) else None
+    return [n for n in names if isinstance(n, str) and n] if isinstance(names, list) else []
+
+
+def _select_skills():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "select_skills", HERE.parents[1] / "skill-selector" / "scripts" / "select_skills.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def mcp_tool_name(name):
+    """Claude Code's tool-name form of a server: every character outside [A-Za-z0-9_-] becomes _."""
+    return "mcp__" + re.sub(r"[^A-Za-z0-9_-]", "_", name)
+
+
+def mcp_launch(card_path, cwd):
+    """(temp config file path, ",mcp__<server>" allowed-tools suffix) for the card's
+    servers. The configs are resolved now from .mcp.json / ~/.claude.json and written
+    to a temp file for --mcp-config; a name that is not configured is skipped, and no
+    usable names file gives an empty config. A config can hold API keys: its contents
+    are never printed or logged. The caller deletes the file."""
+    servers = {}
+    names = mcp_names(card_path)
+    if names:
+        try:
+            configured = _select_skills().configured_mcp(cwd)
+        except Exception:  # noqa: BLE001 - no readable config means no servers
+            configured = {}
+        servers = {n: configured[n] for n in names if n in configured}
+    fd, path = tempfile.mkstemp(prefix="fl-mcp-", suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps({"mcpServers": servers}))
+    return path, "".join("," + mcp_tool_name(n) for n in servers)
+
+
 def run(args):
     cwd = args.get("--cwd") or os.getcwd()
     cfg = load_config(cwd, no_bs=True if args.get("--no-bs") else None)
@@ -929,11 +981,21 @@ def run(args):
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
         role = agent_text(rung) if read_only else ""
         fh.write((role + "\n\n" if role else "") + contract_text() + "\n")
+    # The card's MCP servers, and only those: --strict-mcp-config with a file (never
+    # inline JSON - an npm `claude.cmd` shim mangles such arguments). Without a usable
+    # sibling file the child gets an empty one, so it loads no servers at all.
+    temps = [Path(contract_file)]
+    mcp_file, mcp_tools = mcp_launch(card_path, cwd)
+    temps.append(Path(mcp_file))
     cmd = [exe, "-p", "--model", "sonnet", "--output-format", "json", "--max-turns", str(max_turns),
            "--permission-mode", "acceptEdits",
-           "--allowedTools", TOOLS_READ_ONLY if read_only else TOOLS,
+           "--allowedTools", (TOOLS_READ_ONLY if read_only else TOOLS) + mcp_tools,
            "--disallowedTools", DISALLOWED_READ_ONLY if read_only else DISALLOWED,
+           "--strict-mcp-config", "--mcp-config", str(mcp_file), "--disable-slash-commands",
            "--append-system-prompt-file", contract_file]
+    sources = cfg["openrouter"].get("setting_sources")
+    if isinstance(sources, str) and sources.strip():  # null keeps the default: every source
+        cmd += ["--setting-sources", sources]
     usage_before = usage_usd(cfg, key)
     note_usage_baseline(root, usage_before, cfg["openrouter"].get("slug") or "openrouter")
     marker = ladder_state.state_dir(root) / f"external-{safe}.lock"  # "this card is running", for the cost note
@@ -969,7 +1031,7 @@ def run(args):
                 break
             busy_models.append(m)
     finally:
-        for f in (Path(contract_file), marker):
+        for f in (*temps, marker):
             try:
                 f.unlink()
             except OSError:
@@ -980,10 +1042,18 @@ def run(args):
     said = unfence(str(result.get("result") or ""))
     has_packet = said.startswith("TASK")
     failed = timed_out or child_exit != 0 or bool(result.get("is_error"))
+    capped = result.get("subtype") == "error_max_turns"
     why_failed = _last_lines(stderr) or _last_lines(said) or "no output"
     # The exit code is decided from what the child did, before any packet is made up for it.
     if has_packet:
         code, packet = 0, said
+    elif capped:  # hit its turn cap with no packet: a partial, which takes the normal re-dispatch path
+        code = 1
+        tail = " | ".join(ln.strip() for ln in (said or stderr or "").splitlines()[-15:] if ln.strip())  # redacted above
+        packet = (f"TASK {task_id} - partial\nChanged: unknown - the worker stopped at its turn cap; check git status\n"
+                  f"Checks run: none\nClaims: turn cap of {max_turns} reached before the worker returned a packet\n"
+                  f"Risks: work may be half done{'; its last words: ' + tail if tail else ''}\n"
+                  "Memory candidates: none\nRetained: none - turn cap")
     elif timed_out:
         code = 1
         packet = (f"TASK {task_id} - partial\nChecks run: none quoted\n"

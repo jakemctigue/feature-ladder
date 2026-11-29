@@ -49,11 +49,8 @@ are rendered.
   report                          markdown table of outside-repo actions
   pending                         the review: pending rows as a markdown list
 
-hooks/guard-rs is a Rust port of gate() and the guard hook, used when built
-(hooks/scripts/build_guard.sh). This file stays the reference: change a rule
-here, mirror it in guard-rs/src/classify.rs, and tests/test_guard_rs.py
-compares the two. A binary built before the edit hands every call back to
-Python until it is rebuilt.
+The guard hook (hooks/scripts/guard_irreversible.py) calls gate() here on every
+Bash call; there is no compiled copy of these rules.
 """
 import json
 import re

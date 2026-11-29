@@ -34,7 +34,7 @@ silently.
 ## Reads: one scripted recall, only relevant facts
 
 Every mode (feature runs, `--brainstorm`, `--researcher`, `--no-bs`,
-`/feature-ladder:research`, `/feature-ladder:recall`, the Claude app) reads
+`/model-router:research`, `/model-router:recall`, the Claude app) reads
 memory through one script, with no model:
 
 ```
@@ -94,7 +94,7 @@ python3 scripts/recall.py --query "<request or card title>" --paths <files> [--r
 - It runs unattended from the SessionStart and SessionEnd hooks
   (`flush --background`: detached, never during an active run, never from a
   GLM child, not again for 10 minutes after a failure), so a session that
-  ends without `/feature-ladder:wrap` still stores its memory. Wrap runs it
+  ends without `/model-router:wrap` still stores its memory. Wrap runs it
   in the foreground and shows what was written.
 - At most 12 memories per flush. Lines over the cap are reported as
   `deferred` and stay in the queue; nothing is dropped.

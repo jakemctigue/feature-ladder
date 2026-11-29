@@ -71,7 +71,7 @@ class HookGate(unittest.TestCase):
         (self.root / ".feature-ladder" / "run.json").write_text(json.dumps({"active": active, "slug": "maps"}))
 
     def gate(self, tool, args):
-        return memory_gate.gate(f"mcp__plugin_feature-ladder_hindsight__{tool}", args, self.root, "bossforge")
+        return memory_gate.gate(f"mcp__plugin_model-router_hindsight__{tool}", args, self.root, "bossforge")
 
     def test_recall_is_scoped_capped_and_counted(self):
         self.run_active()
@@ -108,7 +108,7 @@ class HookGate(unittest.TestCase):
     def test_hook_denies_through_resolve_bank(self):
         self.run_active()
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
-        payload = {"tool_name": "mcp__plugin_feature-ladder_hindsight__retain", "cwd": str(self.root),
+        payload = {"tool_name": "mcp__plugin_model-router_hindsight__retain", "cwd": str(self.root),
                    "tool_input": {"content": GOOD}}
         r = subprocess.run([sys.executable, str(PLUGIN / "skills" / "hindsight-memory" / "scripts" / "resolve_bank.py"),
                             "--pretooluse"], input=json.dumps(payload), capture_output=True, text=True, timeout=60)
@@ -125,7 +125,7 @@ class WriteIsOnlyRecordedOnceItHappened(unittest.TestCase):
         self.tmp.cleanup()
 
     def gate(self, tool, args):
-        return memory_gate.gate(f"mcp__plugin_feature-ladder_hindsight__{tool}", args, self.root, "bossforge")
+        return memory_gate.gate(f"mcp__plugin_model-router_hindsight__{tool}", args, self.root, "bossforge")
 
     def test_a_retain_that_never_completed_can_be_retried(self):
         ok, _, args = self.gate("retain", {"content": GOOD})

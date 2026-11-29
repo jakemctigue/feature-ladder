@@ -22,7 +22,7 @@ Deterministic reasoning effort (unless --effort or FEATURE_LADDER_CODEX_EFFORT):
   (both modes). The script never inspects the diff: without --tier or --flags
   the effort is medium. `--flags auto` takes the risk flags from the intakes
   confirmed in this coding session (.feature-ladder/intake/*.json newer than
-  session.json's start), which is what /feature-ladder:wrap passes.
+  session.json's start), which is what /model-router:wrap passes.
 Model: Codex's own configured default, or FEATURE_LADDER_CODEX_MODEL.
 
 Output: JSON written to .feature-ladder/reviews/<slug>-codex-<mode>.json and a
@@ -230,7 +230,7 @@ def effort_for(mode, tier, flags):
 
 def session_flags(state_root):
     """The risk flags of every intake confirmed in this coding session, sorted.
-    Lets the one review at /feature-ladder:wrap pick its effort without a model
+    Lets the one review at /model-router:wrap pick its effort without a model
     reading the diff. No session start or no intake: no flags (medium effort)."""
     state = ladder_state.state_dir(state_root)
     started = str((ladder_state.read_json(state / "session.json") or {}).get("started") or "")

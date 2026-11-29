@@ -4,12 +4,13 @@ description: Haiku Medium researcher. Collects current sources (docs, changelogs
 model: haiku
 effort: medium
 color: cyan
-disallowedTools:
-  - Skill
-  - Edit
-  - Write
-  - NotebookEdit
-  - Agent
+tools:
+  - Read
+  - Glob
+  - Grep
+  - Bash
+  - WebFetch
+  - WebSearch
 maxTurns: 30
 ---
 
@@ -29,6 +30,6 @@ Given a question or topic from the Task Card:
 5. Keep it tight: the consumer is a model with a token budget. Quotes under 15
    words; otherwise paraphrase.
 
-Memory: list what is durable under `Memory candidates:` in your packet (kind `convention`). Do not call `retain`: the coordinator queues it and memory is written once, at the end of the session, by `memory_gate.py flush` at `/feature-ladder:wrap` (a script, no agent). End with `Retained: deferred - <n> candidates`.
+Memory: list what is durable under `Memory candidates:` in your packet (kind `convention`). Do not call `retain`: the coordinator queues it and memory is written once, at the end of the session, by `memory_gate.py flush` at `/model-router:wrap` (a script, no agent). End with `Retained: deferred - <n> candidates`.
 Only a source that turned out to be authoritative for a question this project
 will ask again.

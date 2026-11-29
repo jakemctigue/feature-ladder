@@ -28,7 +28,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "4a6096bce1bce408b6ee3dd0aabf7d8dade3c9f56ddeb3d6b20173b2291c5dec"
+          "content": "0c6d846ec5f54e6886afaf63fc19d727548d80b9de22f8e64ab68cf25d4ec55f"
         }
       ],
       "name": "plugins/feature-ladder/hooks/scripts/require_retained.py",
@@ -116,7 +116,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "89fa96ec277ad480dd4d5a52d8b72151e4d1c22ee12b6d5a08bcdf6fc1a1ad79"
+          "content": "1b467385c7effaec8f0266454d7f4994d93eae77aacd15f1aa712a02ef7f9972"
         }
       ],
       "name": "plugins/feature-ladder/skills/complexity-router/scripts/brainstorm.py",
@@ -138,7 +138,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "73bec6b2650eadcfb4d8900b181d35771230f154d4f187a6d50a86b085009f12"
+          "content": "fb60f8b51b816ad62181ab2836084967c29c6e65588afd1b0ae34c4acd10d911"
         }
       ],
       "name": "plugins/feature-ladder/skills/complexity-router/scripts/intake.py",
@@ -160,7 +160,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d2ae22b541ec25c4304e11bd718a71e9f33aa053ebece23e6b70898cf5fde95e"
+          "content": "dcf1a8136c8b96dd0fd579811e5659b079a8e024bdf394f2179cb191fef683b2"
         }
       ],
       "name": "plugins/feature-ladder/skills/cross-model-review/scripts/codex_review.py",
@@ -171,7 +171,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e86596245be0b6fec1ad16215a11a52b9e183a52fc633545cfa6f28ba092022b"
+          "content": "5c8476591ab5949c598160bb15aaec8b60dbedf742eacecbd5f3c47125429f66"
         }
       ],
       "name": "plugins/feature-ladder/skills/hindsight-memory/scripts/memory_gate.py",
@@ -193,7 +193,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "64442f6e982565bdbc876841db70224d593db4074dddb4df743ebcf348eca89a"
+          "content": "55503be6724c3a77436f955fc10e7c0b1fb00eed6e1214f8ee89c1f7f94e7d52"
         }
       ],
       "name": "plugins/feature-ladder/skills/hindsight-memory/scripts/resolve_bank.py",
@@ -215,7 +215,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "5b202966ac485306a4b897d3acc7cf6e4c631ba2c8713b21c71c11761c85c6f3"
+          "content": "31fdf18ed10dfba121406ab2a6962c89140afd6d3702556daeda3c2070d715e3"
         }
       ],
       "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/external_coordinator.py",
@@ -226,7 +226,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3ff3a4a59a08385bdfb4fa3299c91b1c0d5684e7a5171df363b6e5c071a36fe7"
+          "content": "49b0fcfa20a3642c5ca644af2d277052c59509099e9176dda22f71f00378904d"
         }
       ],
       "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/external_worker.py",
@@ -237,7 +237,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "2ef69935f7abf33558a367b3ae8a49b12d527ff3901c5d59e024ec717ef51122"
+          "content": "fc53a2a74662a6c350128f07d984cf4683b5426fc0d34cfb1e09ab95193506b9"
         }
       ],
       "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/irreversible.py",
@@ -281,10 +281,32 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a64fca1d30b3f896f43f1c2063a90e59c18c66c496787203a6b40955a9735cb6"
+          "content": "670781935c82ef18a2abcce147031107b07591bcf2626984707f61ab8bbe3c7e"
         }
       ],
       "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/pr_checkpoint.py",
+      "type": "file"
+    },
+    {
+      "bom-ref": "file:plugins/feature-ladder/skills/orchestration-ladder/scripts/quiet.py",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "bacec20a7b0feab63afb185a8c6d824185d4bd6ae2bdde2886a619a8d59a1c76"
+        }
+      ],
+      "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/quiet.py",
+      "type": "file"
+    },
+    {
+      "bom-ref": "file:plugins/feature-ladder/skills/orchestration-ladder/scripts/run_cards.py",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "bcd028c40482bee3b322181588a0fd20a4008fd2d505d99f19cce8a810b9b3fb"
+        }
+      ],
+      "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/run_cards.py",
       "type": "file"
     },
     {
@@ -292,7 +314,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "64e8c985f622e12e431d415049fccfc4293f6ed7539310eb3e385a9bf7203585"
+          "content": "e3ae205612644d7c14935de713e7c5b6b86529bf4cd62d621a8ade30dc335b79"
         }
       ],
       "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/session_budget.py",
@@ -303,7 +325,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "eaacefe6e878b1fecff771167aa31a01f4bf71baec362269aba476086796c3aa"
+          "content": "c63338cebc90e5d536dd851d3f910006b2f7f829599bde3a4929937ca6fb0720"
         }
       ],
       "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/session_summary.py",
@@ -314,7 +336,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "663537ea854a38c35ee9646ce6ee9d9bfc1b406491589dfe10c267ad5ab2f820"
+          "content": "d8b51f47d4080b64ac78892a082c7c7d89b9ce7721030684145a1cddbc00a927"
         }
       ],
       "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/verify.py",
@@ -336,7 +358,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "34dd35feeabdd598173d3dda8d93d927159ad5b47c98c3d84c5798755277306f"
+          "content": "6710e877f14bad658e9afcc3cae21e76eb09a6730fc91df46a763ae306d933f1"
         }
       ],
       "name": "plugins/feature-ladder/skills/skill-selector/scripts/select_skills.py",
@@ -359,9 +381,9 @@
           }
         }
       ],
-      "name": "feature-ladder",
+      "name": "model-router",
       "type": "application",
-      "version": "1.23.0"
+      "version": "1.24.0"
     },
     "tools": {
       "components": [

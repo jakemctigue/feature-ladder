@@ -251,6 +251,66 @@ class DocumentedFlow(unittest.TestCase):
             self.assertEqual(evidence(root, "D5")["changed"], ["b.py"])
 
 
+def history(root):
+    p = root / ".feature-ladder" / "evidence" / "history.jsonl"
+    return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+class History(unittest.TestCase):
+    """Every run appends one line; score and size never touch the verdict."""
+
+    def test_score_and_size_are_recorded_with_attempt_numbers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp)
+            code, out, err = run(root, "run", "--id", "H1", "--check", f"{PY} -c pass",
+                                 "--score", "6", "--size", "S")
+            self.assertEqual(code, 0, out + err)
+            lines = history(root)
+            self.assertEqual(len(lines), 1)
+            e = lines[0]
+            self.assertEqual(e["task"], "H1")
+            self.assertEqual(e["verdict"], "passed")
+            self.assertEqual(e["score"], 6)
+            self.assertEqual(e["size"], "S")
+            self.assertIsNone(e["slug"])            # no run.json in a bare repo
+            self.assertIn("at", e)
+            run(root, "run", "--id", "H1", "--check", f"{PY} -c pass", "--score", "6", "--size", "S")
+            self.assertEqual([h["attempt"] for h in history(root)], [1, 2])
+
+    def test_a_run_without_the_flags_records_nulls_and_run_json_slug(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp)
+            (root / ".feature-ladder").mkdir()
+            (root / ".feature-ladder" / "run.json").write_text(json.dumps({"active": True, "slug": "maps"}),
+                                                               encoding="utf-8")
+            code, out, _ = run(root, "run", "--id", "H2", "--check", f"{PY} -c pass")
+            self.assertEqual(code, 0, out)
+            e = history(root)[-1]
+            self.assertIsNone(e["score"])
+            self.assertIsNone(e["size"])
+            self.assertEqual(e["slug"], "maps")
+            self.assertEqual(e["attempt"], 1)
+
+    def test_an_unknown_score_or_size_is_not_recorded_but_never_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp)
+            code, out, _ = run(root, "run", "--id", "H3", "--check", f"{PY} -c pass",
+                               "--score", "abc", "--size", "X")
+            self.assertEqual(code, 0, out)
+            e = history(root)[-1]
+            self.assertIsNone(e["score"])
+            self.assertIsNone(e["size"])
+
+    def test_a_history_failure_does_not_fail_the_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp)
+            (root / ".feature-ladder").mkdir()
+            (root / ".feature-ladder" / "evidence").mkdir()
+            (root / ".feature-ladder" / "evidence" / "history.jsonl").mkdir()  # a directory: unwriteable
+            code, out, _ = run(root, "run", "--id", "H4", "--check", f"{PY} -c pass")
+            self.assertEqual(code, 0, out)
+
+
 @unittest.skipUnless(sys.platform != "win32" or getattr(verify, "find_bash", lambda: None)(),
                      "needs a POSIX shell (Git Bash on Windows)")
 class PosixChecks(unittest.TestCase):

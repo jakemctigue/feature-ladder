@@ -12,7 +12,8 @@ when a check's output has to be interpreted.
 Usage
   verify.py run --id T3 --check "pytest tests/x -q" --check "ruff check ." \
                 [--scope src/x.py --scope tests/] [--changed src/x.py --changed tests/test_x.py] \
-                [--base REF] [--cwd DIR] [--timeout SECONDS] [--total-timeout SECONDS]
+                [--base REF] [--score N] [--size S|M|L] \
+                [--cwd DIR] [--timeout SECONDS] [--total-timeout SECONDS]
   verify.py run --card CARD.json [--cwd DIR]
         CARD.json: {"id": "T3", "checks": [...], "scope": [...], "changed": [...], "base": "..."}
   verify.py show --id T3 [--cwd DIR]        print the saved evidence
@@ -32,6 +33,10 @@ skipped; outside a git repo both are skipped and the evidence says so.
 
 Pass --base <the branch the run started from> once a worker has committed:
 without it only uncommitted and untracked files count as changed.
+
+--score N (an int, the card's acceptance score) and --size S|M|L are recorded
+in evidence/history.jsonl next to the verdict; an unknown or missing value is
+simply not recorded. They never change the verdict or the exit code.
 
 Shell: checks run as shell text. On Windows that is Git Bash when it is
 installed (the shell the worker wrote the command in), cmd.exe otherwise;
@@ -254,6 +259,42 @@ def save(root, task_id, data):
     return p
 
 
+def history_path(root):
+    return Path(root) / ".feature-ladder" / "evidence" / "history.jsonl"
+
+
+def _history_entry(line, task, slug):
+    try:
+        e = json.loads(line)
+    except ValueError:
+        return False
+    return isinstance(e, dict) and e.get("task") == task and e.get("slug") == slug
+
+
+def _append_history(home, result, card, slug):
+    """One JSON line per run in evidence/history.jsonl, next to the evidence
+    file: the task, when, the verdict, the recorded score and size, run.json's
+    slug, and which attempt of this task and slug this was. A failure to write
+    history never fails the run."""
+    try:
+        p = history_path(home)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            lines = p.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        score = card.get("score")
+        size = card.get("size")
+        entry = {"task": result["task"], "at": result["at"], "verdict": result["verdict"],
+                 "score": score if isinstance(score, int) and not isinstance(score, bool) else None,
+                 "size": size if size in ("S", "M", "L") else None,
+                 "slug": slug, "attempt": sum(1 for l in lines if _history_entry(l, result["task"], slug)) + 1}
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
+    except OSError:
+        pass  # a directory in history's place, a full disk: the evidence file still stands
+
+
 def verify(card, cwd, timeout, total=None):
     cwd = Path(cwd).resolve()
     root = repo_root(cwd)
@@ -291,6 +332,8 @@ def verify(card, cwd, timeout, total=None):
     else:
         result["verdict"], code = "passed", 0
     result["evidence"] = str(save(home, result["task"], result))
+    slug = run.get("slug")
+    _append_history(home, result, card, slug if isinstance(slug, str) else None)
     return result, code
 
 
@@ -323,7 +366,7 @@ def parse(argv):
             if v is None:
                 raise ValueError(f"{x} needs a value")
             a[x].append(v)
-        elif x in ("--id", "--card", "--base", "--cwd", "--timeout", "--total-timeout"):
+        elif x in ("--id", "--card", "--base", "--cwd", "--timeout", "--total-timeout", "--score", "--size"):
             v = next(it, None)
             if v is None:
                 raise ValueError(f"{x} needs a value")
@@ -370,6 +413,12 @@ def main(argv):
             card[key] = a[k]
     if a.get("--base"):
         card["base"] = a["--base"]
+    try:  # an unknown or missing score or size is simply not recorded
+        card["score"] = int(a.get("--score"))
+    except (TypeError, ValueError):
+        pass
+    if a.get("--size") in ("S", "M", "L"):
+        card["size"] = a["--size"]
     if not card.get("checks"):
         print("verify.py: no checks given (--check CMD or a card with \"checks\")", file=sys.stderr)
         return 3

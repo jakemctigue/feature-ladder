@@ -138,11 +138,22 @@ class PrepareCard(Temp):
 class Run(Temp):
     """Drives run() with the child process replaced: (exit code or None on timeout, stdout, stderr)."""
 
-    def drive(self, child, preset=None, task_id="T1", budget=True, args=None):
+    def drive(self, child, preset=None, task_id="T1", budget=True, args=None, mcp=None, providers=None,
+              project_mcp=None, card_name="T1.md"):
         root = self.repo(preset=preset)
-        card_file = root / ".feature-ladder" / "cards" / "T1.md"
+        if project_mcp is not None:  # where the worker resolves a server name to its config
+            (root / ".mcp.json").write_text(json.dumps({"mcpServers": project_mcp}), encoding="utf-8")
+        if providers:  # extra keys merged into the repo's openrouter block
+            pf = root / ".feature-ladder" / "providers.json"
+            base = json.loads(pf.read_text(encoding="utf-8")) if pf.is_file() else {}
+            base.setdefault("openrouter", {}).update(providers)
+            pf.write_text(json.dumps(base), encoding="utf-8")
+        card_file = root / ".feature-ladder" / "cards" / card_name
         card_file.parent.mkdir(parents=True)
         card_file.write_text(CARD, encoding="utf-8")
+        if mcp is not None:  # the sibling file `intake.py card` writes beside <id>.md
+            (card_file.parent / "T1-mcp.json").write_text(
+                mcp if isinstance(mcp, str) else json.dumps(mcp), encoding="utf-8")
         seen = {}
 
         def fake_spawn(cmd, cwd, env, card, timeout):
@@ -150,6 +161,9 @@ class Run(Temp):
             if "--append-system-prompt-file" in cmd:
                 f = Path(cmd[cmd.index("--append-system-prompt-file") + 1])
                 seen["contract"] = f.read_text(encoding="utf-8") if f.is_file() else None
+            if "--mcp-config" in cmd:
+                f = Path(cmd[cmd.index("--mcp-config") + 1])
+                seen["mcp_config"] = f.read_text(encoding="utf-8") if f.is_file() else None
             return child
 
         home = str(self.tmpdir())
@@ -269,6 +283,67 @@ class RunOutcomes(Run):
                         contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     ew.run({"--card": str(card_file), "--id": "T1", "--cwd": str(root)})
                 self.assertEqual(spend(root), kept)
+
+
+class RunMcp(Run):
+    """run() points the child at a temp config for the card's servers only (strict):
+    the card's file holds names, the configs are resolved at launch, and no skill listing."""
+
+    NAMES = {"servers": ["context7", "my server", "gone"]}
+    CONFIGS = {"context7": {"command": "npx", "args": ["-y", "@context7/mcp"], "env": {"K": "sk-mcp-secret"}},
+               "my server": {"command": "x"}}
+
+    def check_launch(self, code, seen, root, out):
+        self.assertEqual(0, code)
+        cmd = seen["cmd"]
+        self.assertIn("--strict-mcp-config", cmd)
+        self.assertIn("--disable-slash-commands", cmd)
+        path = Path(cmd[cmd.index("--mcp-config") + 1])
+        self.assertTrue(path.name.startswith("fl-mcp-"), path)
+        self.assertEqual({"mcpServers": self.CONFIGS}, json.loads(seen["mcp_config"]))  # "gone" is skipped
+        self.assertFalse(path.exists(), "the temporary MCP file was left behind")
+        tools = cmd[cmd.index("--allowedTools") + 1]
+        self.assertTrue(tools.endswith(",mcp__context7,mcp__my_server"), tools)  # space -> _
+        self.assertTrue(tools.startswith("Bash,"), tools)  # the base list is unchanged otherwise
+        # the server config can hold API keys: never printed, never saved
+        for secret in ("@context7/mcp", "sk-mcp-secret"):
+            self.assertNotIn(secret, out)
+            self.assertNotIn(secret, json.dumps(self.record(root)))
+
+    def test_a_card_with_servers_gets_their_resolved_configs_and_tools(self):
+        self.check_launch(*self.drive((0, GOOD, ""), mcp=self.NAMES, project_mcp=self.CONFIGS))
+
+    def test_a_retry_card_keeps_its_originals_servers(self):
+        self.check_launch(*self.drive((0, GOOD, ""), mcp=self.NAMES, project_mcp=self.CONFIGS,
+                                      card_name="T1-retry.md"))
+
+    def test_tool_names_replace_characters_claude_code_normalises(self):
+        self.assertEqual("mcp__a_b_c-d_e", ew.mcp_tool_name("a.b c-d:e"))
+
+    def test_a_card_without_a_sibling_gets_an_empty_temp_config(self):
+        code, seen, _, _ = self.drive((0, GOOD, ""))
+        self.assertEqual(0, code)
+        cmd = seen["cmd"]
+        self.assertIn("--strict-mcp-config", cmd)
+        self.assertIn("--disable-slash-commands", cmd)
+        self.assertEqual({"mcpServers": {}}, json.loads(seen["mcp_config"]))
+        self.assertFalse(Path(cmd[cmd.index("--mcp-config") + 1]).exists(),
+                         "the temporary MCP file was left behind")
+        self.assertNotIn("mcp__", cmd[cmd.index("--allowedTools") + 1])
+
+    def test_a_malformed_sibling_behaves_like_no_sibling(self):
+        code, seen, root, _ = self.drive((0, GOOD, ""), mcp="not json at all")
+        self.assertEqual(0, code)
+        cmd = seen["cmd"]
+        self.assertEqual({"mcpServers": {}}, json.loads(seen["mcp_config"]))
+        self.assertFalse(Path(cmd[cmd.index("--mcp-config") + 1]).exists())
+        self.assertNotIn("mcp__", cmd[cmd.index("--allowedTools") + 1])
+
+    def test_setting_sources_off_by_default_and_passed_when_configured(self):
+        _, seen, _, _ = self.drive((0, GOOD, ""))
+        self.assertNotIn("--setting-sources", seen["cmd"])
+        _, seen, _, _ = self.drive((0, GOOD, ""), providers={"setting_sources": "project"})
+        self.assertEqual("project", seen["cmd"][seen["cmd"].index("--setting-sources") + 1])
 
 
 class Arguments(Temp):

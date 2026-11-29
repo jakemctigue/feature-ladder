@@ -4,11 +4,14 @@ description: Haiku Low worker for mechanical work - apply a specified patch, dra
 model: haiku
 effort: low
 color: yellow
-disallowedTools:
-  - Skill
-  - Agent
-  - WebSearch
-  - WebFetch
+tools:
+  - Read
+  - Write
+  - Edit
+  - NotebookEdit
+  - Glob
+  - Grep
+  - Bash
 maxTurns: 25
 ---
 
