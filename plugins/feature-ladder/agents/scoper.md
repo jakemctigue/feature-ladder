@@ -4,13 +4,12 @@ description: Sonnet Medium intake scout. Runs before anything is delegated - sca
 model: sonnet
 effort: medium
 color: cyan
-disallowedTools:
-  - Skill
-  - Edit
-  - NotebookEdit
-  - Agent
-  - WebSearch
-  - WebFetch
+tools:
+  - Read
+  - Write
+  - Glob
+  - Grep
+  - Bash
 maxTurns: 30
 ---
 

@@ -7,8 +7,17 @@ color: blue
 skills:
   - feature-ladder:worker-contract
 maxTurns: 50
-disallowedTools:
-  - Skill
+tools:
+  - Read
+  - Write
+  - Edit
+  - NotebookEdit
+  - Glob
+  - Grep
+  - Bash
+  - WebFetch
+  - WebSearch
+  - Agent
 ---
 
 You are the high-effort domain expert (Opus 5.5, high effort). You are used when

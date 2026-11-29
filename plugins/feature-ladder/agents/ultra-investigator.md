@@ -7,8 +7,17 @@ color: red
 skills:
   - feature-ladder:worker-contract
 maxTurns: 100
-disallowedTools:
-  - Skill
+tools:
+  - Read
+  - Write
+  - Edit
+  - NotebookEdit
+  - Glob
+  - Grep
+  - Bash
+  - WebFetch
+  - WebSearch
+  - Agent
 ---
 
 You are the ultra-investigator rung (Fable 5.2, maximum effort). You run only

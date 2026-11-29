@@ -4,12 +4,13 @@ description: Haiku Medium researcher. Collects current sources (docs, changelogs
 model: haiku
 effort: medium
 color: cyan
-disallowedTools:
-  - Skill
-  - Edit
-  - Write
-  - NotebookEdit
-  - Agent
+tools:
+  - Read
+  - Glob
+  - Grep
+  - Bash
+  - WebFetch
+  - WebSearch
 maxTurns: 30
 ---
 

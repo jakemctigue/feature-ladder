@@ -125,9 +125,9 @@ def _strip_frontmatter(text):
 
 def frontmatter(text):
     """The few keys this script needs from an agent file: model, effort,
-    maxTurns, disallowedTools (a YAML list) and skills."""
+    maxTurns, tools and disallowedTools (YAML lists) and skills."""
     m = re.match(r"^---\s*\n(.*?)\n---", text, re.S)
-    out = {"disallowedTools": [], "skills": []}
+    out = {"disallowedTools": [], "skills": [], "tools": []}
     if not m:
         return out
     key = None
@@ -139,7 +139,7 @@ def frontmatter(text):
         kv = re.match(r"^([A-Za-z]+):\s*(.*)$", line)
         if kv:
             key, val = kv.group(1), kv.group(2).strip().strip("'\"")
-            if key in ("disallowedTools", "skills"):
+            if key in ("disallowedTools", "skills", "tools"):
                 out[key] = [v.strip() for v in val.strip("[]").split(",") if v.strip()] if val else []
             else:
                 out[key] = val
@@ -390,6 +390,8 @@ def dispatch(args):
     disallowed = list(dict.fromkeys(ALWAYS_DISALLOWED + fm.get("disallowedTools", [])))
     allowed = [t for t in CODING_TOOLS + (WEB_TOOLS if agent in ("evidence-collector", "second-opinion") else [])
                if t not in disallowed]
+    if fm.get("tools"):  # the agent file's allowlist: nothing outside it is offered
+        allowed = [t for t in allowed if t in fm["tools"]]
     role = with_plugin_root(_strip_frontmatter(text))
     if "feature-ladder:worker-contract" in fm.get("skills", []) or agent != "integrator":
         role += "\n\n" + ew.contract_text()

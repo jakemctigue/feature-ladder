@@ -4,12 +4,13 @@ description: Fable 5.2 Low - a short, focused second opinion on ONE sharp questi
 model: fable
 effort: low
 color: purple
-disallowedTools:
-  - Skill
-  - Edit
-  - Write
-  - NotebookEdit
-  - Agent
+tools:
+  - Read
+  - Glob
+  - Grep
+  - Bash
+  - WebFetch
+  - WebSearch
 maxTurns: 8
 ---
 

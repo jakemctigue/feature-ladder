@@ -4,8 +4,17 @@ description: Feature coordinator on the orchestrator the user picked up front (G
 model: opus
 effort: xhigh
 color: purple
-disallowedTools:
-  - Skill
+tools:
+  - Read
+  - Write
+  - Edit
+  - NotebookEdit
+  - Glob
+  - Grep
+  - Bash
+  - WebFetch
+  - WebSearch
+  - Agent
 maxTurns: 24
 ---
 

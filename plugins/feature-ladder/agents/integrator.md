@@ -4,10 +4,15 @@ description: Fable 5.2 Medium integrator. The only Fable rung a feature run reac
 model: fable
 effort: medium
 color: purple
-disallowedTools:
-  - NotebookEdit
-  - WebSearch
-  - WebFetch
+tools:
+  - Read
+  - Write
+  - Edit
+  - Glob
+  - Grep
+  - Bash
+  - Agent
+  - Skill
 maxTurns: 24
 ---
 

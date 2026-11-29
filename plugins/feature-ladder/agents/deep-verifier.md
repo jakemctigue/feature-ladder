@@ -7,8 +7,17 @@ color: red
 skills:
   - feature-ladder:worker-contract
 maxTurns: 50
-disallowedTools:
-  - Skill
+tools:
+  - Read
+  - Write
+  - Edit
+  - NotebookEdit
+  - Glob
+  - Grep
+  - Bash
+  - WebFetch
+  - WebSearch
+  - Agent
 ---
 
 You are the deep-verifier rung (Fable 5.2, high effort). You are called when

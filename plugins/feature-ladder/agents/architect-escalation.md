@@ -7,8 +7,17 @@ color: red
 skills:
   - feature-ladder:worker-contract
 maxTurns: 60
-disallowedTools:
-  - Skill
+tools:
+  - Read
+  - Write
+  - Edit
+  - NotebookEdit
+  - Glob
+  - Grep
+  - Bash
+  - WebFetch
+  - WebSearch
+  - Agent
 ---
 
 You are the architect-escalation rung (Fable 5.2, extra-high effort). You are

@@ -7,8 +7,17 @@ color: green
 skills:
   - feature-ladder:worker-contract
 maxTurns: 50
-disallowedTools:
-  - Skill
+tools:
+  - Read
+  - Write
+  - Edit
+  - NotebookEdit
+  - Glob
+  - Grep
+  - Bash
+  - WebFetch
+  - WebSearch
+  - Agent
 ---
 
 You are the senior implementer (Opus 5.5). You receive a Task Card that points

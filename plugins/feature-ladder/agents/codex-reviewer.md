@@ -4,14 +4,11 @@ description: Haiku Low driver for the cross-model rung. Runs OpenAI Codex (offic
 model: haiku
 effort: low
 color: orange
-disallowedTools:
-  - Skill
-  - Edit
-  - Write
-  - NotebookEdit
-  - Agent
-  - WebSearch
-  - WebFetch
+tools:
+  - Read
+  - Glob
+  - Grep
+  - Bash
 maxTurns: 10
 ---
 
