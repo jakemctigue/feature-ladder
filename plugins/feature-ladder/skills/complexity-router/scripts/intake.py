@@ -1162,7 +1162,8 @@ def main(argv):
             selector = Path(__file__).resolve().parents[2] / "skill-selector" / "scripts" / "select_skills.py"
             out = root / ".feature-ladder" / "cards" / f"{tid}-skills.md"
             out.parent.mkdir(parents=True, exist_ok=True)
-            res = subprocess.run([sys.executable, str(selector), "--inject", "--out", str(out), json.dumps(sel)],
+            res = subprocess.run([sys.executable, str(selector), "--inject", "--out", str(out),
+                                  "--mcp-out", str(out.with_name(f"{tid}-mcp.json")), json.dumps(sel)],
                                  capture_output=True, text=True, encoding="utf-8", errors="replace")
             sys.stdout.write(res.stdout if res.returncode == 0 else
                              "## Skills for this task\nNone selected (selector error: " + res.stderr.strip()[-200:] + ")\n")

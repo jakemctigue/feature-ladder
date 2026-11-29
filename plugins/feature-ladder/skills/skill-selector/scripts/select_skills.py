@@ -14,6 +14,11 @@ Usage
                                                     write that block to PATH and print only the
                                                     short "Skills" line for the Task Card
   python3 select_skills.py --file task.json [--inject] [--out PATH]
+  python3 select_skills.py --mcp-out PATH '<task json>'
+                                                    also pick the task's MCP servers (mcp_rules, at most
+                                                    max_mcp, only servers configured in .mcp.json or
+                                                    ~/.claude.json); write {"mcpServers": {...}} to PATH
+                                                    and print the server names, never their config
   python3 select_skills.py --list                   every resolvable skill + rule problems
   python3 select_skills.py --scan [--out PATH] [--check]
                                                     rescan every installed skill into a catalog
@@ -112,10 +117,40 @@ def _project_rules_file():
     return None
 
 
+def _rule_sources():
+    return [SKILL_DIR / "skill-rules.json",
+            Path.home() / ".claude" / "feature-ladder" / "skill-rules.json",
+            _project_rules_file()]
+
+
+def load_mcp_rules():
+    """(max_mcp, mcp_rules) merged from the same three files as the skill rules
+    (later wins on the same rule id; `disable` drops ids here too)."""
+    max_mcp, rules = 0, []
+    for f in _rule_sources():
+        if not f or not Path(f).is_file():
+            continue
+        try:
+            data = json.loads(Path(f).read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue    # load_rules reports an unreadable file
+        if not isinstance(data, dict):
+            continue
+        if "max_mcp" in data:
+            max_mcp = int(data["max_mcp"])
+        for rid in data.get("disable", []):
+            rules = [r for r in rules if r.get("id") != rid]
+        for r in data.get("mcp_rules", []):
+            idx = next((i for i, x in enumerate(rules) if x.get("id") and x.get("id") == r.get("id")), None)
+            if idx is None:
+                rules.append(r)
+            else:
+                rules[idx] = r
+    return max_mcp, rules
+
+
 def load_rules():
-    sources = [SKILL_DIR / "skill-rules.json",
-               Path.home() / ".claude" / "feature-ladder" / "skill-rules.json",
-               _project_rules_file()]
+    sources = _rule_sources()
     settings = {"max_skills": 3, "max_chars": 20000, "max_chars_by_role": {}}
     rules, used = [], []
     for f in sources:
@@ -493,6 +528,92 @@ def select(task, settings, rules, inv):
             "total_chars": total, "max_chars": max_chars, "settings": settings}
 
 
+def _mcp_valid(rule):
+    when = rule.get("when")
+    return bool(rule.get("server") and isinstance(when, dict)
+                and any(when.get(g) for g in GROUPS) and all(k in GROUPS for k in when))
+
+
+def select_mcp(task, settings, mcp_rules, configured):
+    """MCP servers for one task, by the same conditions as skill rules. Highest
+    priority first, one entry per server, at most settings['max_mcp']. A matching
+    rule whose server is not in `configured` is reported, never chosen."""
+    limit = int(settings.get("max_mcp", 0))
+    best = {}   # server -> (priority, order, why, rule id)
+    for order, r in enumerate(mcp_rules):
+        if not _mcp_valid(r):
+            continue
+        ok, why = _cond(r["when"], task)
+        if not ok:
+            continue
+        if r.get("unless"):
+            bad, _ = _cond(r["unless"], task)
+            if bad:
+                continue
+        pri = int(r.get("priority", 50))
+        cur = best.get(r["server"])
+        if cur is None or pri > cur[0]:
+            best[r["server"]] = (pri, order, [f"rule {r.get('id', order)}"] + why, r.get("id", order))
+    ranked = sorted(best.items(), key=lambda kv: (-kv[1][0], kv[1][1], kv[0]))
+    servers, unconfigured = [], []
+    for name, (pri, _, why, rid) in ranked:
+        if name not in configured:
+            unconfigured.append({"server": name, "rule": rid})
+        elif len(servers) < limit:
+            servers.append({"server": name, "priority": pri, "why": why})
+    return {"servers": servers, "unconfigured": unconfigured}
+
+
+def _read_json(path):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _servers(data):
+    v = data.get("mcpServers") if isinstance(data, dict) else None
+    return {str(k): c for k, c in v.items() if isinstance(c, dict)} if isinstance(v, dict) else {}
+
+
+def configured_mcp(cwd):
+    """name -> server config. Precedence: the project's .mcp.json, then
+    ~/.claude.json projects[<cwd>].mcpServers, then its top-level mcpServers.
+    An unreadable or malformed file counts as empty."""
+    cwd = Path(cwd).resolve()
+    user = _read_json(Path.home() / ".claude.json")
+    projects = user.get("projects") if isinstance(user.get("projects"), dict) else {}
+    out = _servers(user)
+    for k in (str(cwd), str(cwd).replace("\\", "/")):
+        out.update(_servers(projects.get(k) or {}))
+    for d in [cwd, *cwd.parents]:
+        f = d / ".mcp.json"
+        if f.is_file():
+            out.update(_servers(_read_json(f)))
+            break
+        if (d / ".git").exists():
+            break
+    return out
+
+
+def write_mcp(mcp, configured, out):
+    """Write {"mcpServers": ...} for the chosen servers to `out` and return the
+    stdout block. Only server names are printed: a config can hold API keys."""
+    out = Path(out).expanduser()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    names = [s["server"] for s in mcp["servers"]]
+    out.write_text(json.dumps({"mcpServers": {n: configured[n] for n in names}}, indent=2) + "\n",
+                   encoding="utf-8")
+    _ignore_in_feature_ladder(out)
+    text = "## MCP servers for this task\n"
+    text += (f"{', '.join(names)} (config: {out.resolve()})\n" if names
+             else "None. Work without MCP tools.\n")
+    if mcp["unconfigured"]:
+        text += f"Not configured on this machine: {', '.join(u['server'] for u in mcp['unconfigured'])}\n"
+    return text
+
+
 def inject(result):
     if not result["skills"]:
         return "## Skills for this task\nNone selected. Work from the task card alone.\n"
@@ -609,6 +730,7 @@ def _main(argv):
         return code
     want_inject = "--inject" in argv
     out = None
+    mcp_out = None
     args = []
     it = iter(argv)
     for a in it:
@@ -620,17 +742,33 @@ def _main(argv):
                 print("--out needs a path", file=sys.stderr)
                 return 2
             continue
+        if a == "--mcp-out":
+            mcp_out = next(it, None)
+            if not mcp_out:
+                print("--mcp-out needs a path", file=sys.stderr)
+                return 2
+            continue
         args.append(a)
     # The inventory (a walk of every skills folder) is built only if a rule
     # matched and the role may receive skill text.
-    result = select(_task(args), settings, rules, inventory)
+    task = _task(args)
+    result = select(task, settings, rules, inventory)
+    mcp = configured = None
+    if mcp_out or not (out or want_inject):
+        max_mcp, mcp_rules = load_mcp_rules()
+        configured = configured_mcp(Path.cwd())
+        mcp = select_mcp(task, dict(settings, max_mcp=max_mcp), mcp_rules, configured)
     if out:
         sys.stdout.write(write_out(result, out))
     elif want_inject:
         sys.stdout.write(inject(result))
     else:
         result["rule_files"] = used
+        if mcp_out is None:
+            result["mcp"] = mcp
         print(json.dumps(result, indent=2))
+    if mcp_out:
+        sys.stdout.write(write_mcp(mcp, configured, mcp_out))
     return 0
 
 
