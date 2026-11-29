@@ -138,7 +138,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "26fe794cfb64f958deee502d12071fc589c7363100dd1ed8469d9a4e4e5929a4"
+          "content": "bcca43078fb3ccb53504104778b71fc72c678ce42f3fa3386dbbfd76aa335801"
         }
       ],
       "name": "plugins/feature-ladder/skills/complexity-router/scripts/intake.py",
@@ -288,6 +288,17 @@
       "type": "file"
     },
     {
+      "bom-ref": "file:plugins/feature-ladder/skills/orchestration-ladder/scripts/quiet.py",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3ca5d9580796129eb865b363ef99ad094bb3ab80592ea6a4f46f713778966a63"
+        }
+      ],
+      "name": "plugins/feature-ladder/skills/orchestration-ladder/scripts/quiet.py",
+      "type": "file"
+    },
+    {
       "bom-ref": "file:plugins/feature-ladder/skills/orchestration-ladder/scripts/run_cards.py",
       "hashes": [
         {
@@ -347,7 +358,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "1f549d625e1493664b9997e1f11ee33c9303b83a41b5c9dff7a174eddd4e1e26"
+          "content": "97973dd01517d3c64e0c02635d2d0f2111eed2daefc5b4a1475f5657d109e42b"
         }
       ],
       "name": "plugins/feature-ladder/skills/skill-selector/scripts/select_skills.py",
