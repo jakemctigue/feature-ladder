@@ -1017,10 +1017,16 @@ def run(args):
     said = unfence(str(result.get("result") or ""))
     has_packet = said.startswith("TASK")
     failed = timed_out or child_exit != 0 or bool(result.get("is_error"))
+    capped = result.get("subtype") == "error_max_turns"
     why_failed = _last_lines(stderr) or _last_lines(said) or "no output"
     # The exit code is decided from what the child did, before any packet is made up for it.
     if has_packet:
         code, packet = 0, said
+    elif capped:  # hit its turn cap with no packet: a partial, which takes the normal re-dispatch path
+        code = 1
+        packet = (f"TASK {task_id} - partial\nChanged: unknown - the worker stopped at its turn cap; check git status\n"
+                  f"Checks run: none\nClaims: turn cap of {max_turns} reached before the worker returned a packet\n"
+                  "Risks: work may be half done\nMemory candidates: none\nRetained: none - turn cap")
     elif timed_out:
         code = 1
         packet = (f"TASK {task_id} - partial\nChecks run: none quoted\n"

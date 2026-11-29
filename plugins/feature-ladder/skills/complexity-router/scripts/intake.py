@@ -445,6 +445,8 @@ def codex_recommendation(fields, text, route):
 # Coordinator turns per size. The coordinator's maxTurns (agents/coordinator.md)
 # is the hard ceiling over all of them.
 COORDINATOR_TURNS = {"S": 12, "M": 20, "L": 24}
+# Worker turns per size: the cap each worker gets, whatever the provider.
+WORKER_TURNS = {"S": 20, "M": 30, "L": 40}
 WORKERS = {"S": 1, "M": 2, "L": 4}
 
 
@@ -1060,7 +1062,7 @@ def skill_flags(task):
     return {k: True for k in FLAG_NAMES if router._flag(task.get(k))}
 
 
-def runner_command(worker_script, card_file, tid, agent, score=None, no_bs=False):
+def runner_command(worker_script, card_file, tid, agent, score=None, no_bs=False, max_turns=None):
     """The external-worker command, on the interpreter that is running now
     (`python3` is missing or a Store stub on stock Windows). The score picks the
     tier's model under --no-bs (the intermediate band goes to Kimi K3.1 Pro);
@@ -1068,7 +1070,8 @@ def runner_command(worker_script, card_file, tid, agent, score=None, no_bs=False
     run.json to stay on Silk Compute (the Claude app often has none)."""
     cmd = f'"{sys.executable}" "{worker_script}" run --card "{card_file}" --id {tid} --rung {agent}'
     cmd += f" --score {int(score)}" if isinstance(score, (int, float)) else ""
-    return cmd + (" --no-bs" if no_bs else "")
+    cmd += (" --no-bs" if no_bs else "")
+    return cmd + (f" --max-turns {max_turns}" if isinstance(max_turns, int) and not isinstance(max_turns, bool) else "")
 
 
 def _load(path):
@@ -1124,6 +1127,7 @@ def main(argv):
             if not isinstance(task, dict):
                 raise ValueError("the task must be a JSON object")
             r = router.route(task)
+            r["max_turns"] = WORKER_TURNS.get(r.get("size"), WORKER_TURNS["L"])
             sel = {"role": r["agent"], "kind": task.get("kind", "code"), "paths": task.get("paths", []),
                    "text": task.get("text", ""), "flags": skill_flags(task), "add": task.get("add", []),
                    "exclude": task.get("exclude", [])}
@@ -1146,7 +1150,8 @@ def main(argv):
                                    "model": ew.model_for(cfg, r["agent"], r.get("effort"), score=r.get("score")),
                                    "card_file": str(card_file),
                                    "command": runner_command(ew.HERE / "external_worker.py", card_file, tid,
-                                                             r["agent"], r.get("score"), bool(cfg.get("no_bs")))}
+                                                             r["agent"], r.get("score"), bool(cfg.get("no_bs")),
+                                                             r["max_turns"])}
                     fb = ew.fallback_for(cfg, r["runner"]["model"])
                     if fb:
                         r["runner"]["fallback"] = fb

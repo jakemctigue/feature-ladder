@@ -245,6 +245,14 @@ def _run_slug(root):
     return run.get("slug") if isinstance(run, dict) else None
 
 
+def _budget_turns(root):
+    """The intake's budget.coordinator_turns from run.json when it is a positive int."""
+    run = ladder_state.read_json(ladder_state.state_dir(root) / "run.json")
+    budget = run.get("budget") if isinstance(run, dict) else None
+    turns = budget.get("coordinator_turns") if isinstance(budget, dict) else None
+    return turns if isinstance(turns, int) and not isinstance(turns, bool) and turns > 0 else None
+
+
 def run(args):
     cwd = args.get("--cwd") or os.getcwd()
     cfg, o = config(cwd)
@@ -255,7 +263,7 @@ def run(args):
         return 1
     try:
         timeout = _int(args, "--timeout", o["timeout"])
-        max_turns = _int(args, "--max-turns", o["max_turns"])
+        max_turns = _int(args, "--max-turns", _budget_turns(ew.repo_root(cwd)) or o["max_turns"])
     except ValueError as e:
         print(f"external_coordinator: {e}", file=sys.stderr)
         return 1

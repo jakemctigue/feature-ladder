@@ -41,7 +41,7 @@ protocol:
 | M | 1, or 2 if the files form two independent sets | ~20 |
 | L | up to 4, on independent cards | ~24 |
 
-`maxTurns` is 24 at every size. At about 20 turns, stop dispatching and close
+Your turn budget is the intake's `budget.coordinator_turns` (S 12, M 20, L 24); `maxTurns` is only the ceiling. At about 20 turns, stop dispatching and close
 the run (step 6) with whatever is finished, marked `partial`.
 
 Never in a feature run: Codex or adversarial review, `codex-reviewer`,
@@ -122,7 +122,7 @@ the design.
    is git-ignored and outside every card's Scope, so the report never shows
    up in a worker's diff): goal, the intake summary, the card(s) and their
    confidence lines.
-3. **Dispatch** by the route's `runner`:
+3. **Dispatch** by the route's `runner`. The route's `max_turns` goes on the worker's `Bounds:` line and on `--max-turns` for dispatched and external workers:
    - `"kind": "external"` (the GLM tier, T0 and small T2; with `--no-bs` the
      Silk tier, which also takes implementer/medium cards up to score 14): write the card to
      `card_file`, then run `command` with the Bash tool's
