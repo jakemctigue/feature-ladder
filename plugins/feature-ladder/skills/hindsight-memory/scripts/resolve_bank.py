@@ -68,7 +68,9 @@ DEFAULT_BANK = "feature-ladder"  # same fallback as .mcp.json's X-Bank-Id
 CACHE = Path.home() / ".claude" / "feature-ladder" / "banks.json"
 PREFIX = "coding-agent::"
 SKIP_TOOLS = {"list_banks", "create_bank"}
-OWN_SERVER = "mcp__plugin_feature-ladder_hindsight__"  # the plugin's own .mcp.json server
+# The plugin's own .mcp.json server: the current name, then the legacy one a session
+# started on an old install still uses.
+OWN_SERVERS = ("mcp__plugin_model-router_hindsight__", "mcp__plugin_feature-ladder_hindsight__")
 # The gate already admits only one concrete fact per memory. Server-side
 # rewriting ("concise", the default) would reword it, and consolidated
 # observations would only restate it, so new banks store the text as given.
@@ -495,7 +497,7 @@ def pretooluse():
         return 0
     cwd = data.get("cwd") or os.getcwd()
     short = tool.rsplit("__", 1)[-1]
-    if not tool.startswith(OWN_SERVER):
+    if not tool.startswith(OWN_SERVERS):
         # The user's own Hindsight server: left alone, except that during a feature run
         # a write through it is denied and its recalls count against the run.
         try:
@@ -552,7 +554,7 @@ def posttooluse():
     A retain that failed is not, so it can be retried."""
     data = _stdin_json()
     tool = str(data.get("tool_name", ""))
-    if (not tool.startswith(OWN_SERVER) or tool.rsplit("__", 1)[-1] != "retain"
+    if (not tool.startswith(OWN_SERVERS) or tool.rsplit("__", 1)[-1] != "retain"
             or _failed(data.get("tool_response"))):
         return 0
     try:

@@ -40,8 +40,8 @@ class Sizes(unittest.TestCase):
     def test_the_retired_claude_app_skill_is_a_short_notice(self):
         self.assertLessEqual(len(APP.read_bytes()), 1500)
         body = text(APP)
-        for command in ("/feature-ladder:feature", "/feature-ladder:feature:nobs",
-                        "/feature-ladder:brainstorm", "/feature-ladder:research"):
+        for command in ("/model-router:feature", "/model-router:feature:nobs",
+                        "/model-router:brainstorm", "/model-router:research"):
             with self.subTest(command=command):
                 self.assertIn(command, body)
 

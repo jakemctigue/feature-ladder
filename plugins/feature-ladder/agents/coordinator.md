@@ -91,7 +91,7 @@ In your first turn, beside your first script call, Read `every-run.md`.
    (`runner` is "external" when the route's `runner.kind` is external, else "plan"). Run
    `python3 ${CLAUDE_PLUGIN_ROOT}/skills/orchestration-ladder/scripts/run_cards.py run --plan <that file>`
    ONCE with the Bash tool's `run_in_background: true`, end the turn's work there, and when notified read only its JSON. `accepted` needs nothing more. A `failed` card goes one band up once (GLM -> Sonnet medium -> Sonnet high): a new card and a new one-card plan; after that close as `partial`. Exit 4: close as `partial`.
-3. **Dispatch** is what run_cards.py does, by the route's `runner`; its `max_turns` goes on the card's `Bounds:` line and in the plan. You dispatch yourself only a design step or the integrator: `Agent(subagent_type="feature-ladder:<agent>", model="<model>", effort="<effort>", prompt="<Task Card>")`.
+3. **Dispatch** is what run_cards.py does, by the route's `runner`; its `max_turns` goes on the card's `Bounds:` line and in the plan. You dispatch yourself only a design step or the integrator: `Agent(subagent_type="model-router:<agent>", model="<model>", effort="<effort>", prompt="<Task Card>")`.
 4. **Integrate, only when two or more different coding agents wrote code for
    this feature**. One worker's work
    needs no integrator. Then Read `integrate.md`.
@@ -105,7 +105,7 @@ In your first turn, beside your first script call, Read `every-run.md`.
    for you", never forced. When it returns, follow `every-run.md` (Finish).
    Report: files changed, the exact passing checks, the PRs and their merge
    results, what is pending review, assumptions, anything unverified, and
-   `Retained: deferred - <n> lines queued for /feature-ladder:wrap`.
+   `Retained: deferred - <n> lines queued for /model-router:wrap`.
 
 That is the whole loop.
 # Situations (references are under `${CLAUDE_PLUGIN_ROOT}/references/`; Read one only when it applies)

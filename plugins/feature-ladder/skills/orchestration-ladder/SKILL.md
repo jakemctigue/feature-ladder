@@ -1,6 +1,6 @@
 ---
 name: orchestration-ladder
-description: "The feature-ladder operating protocol - atomic feature runs (one cheap worker, verify.py, a merged PR labelled review: pending), the session subagent budget, which rung does what, the GLM tier, the confidence surface that replaced the gates, the outside-repo audit log and the handoff contracts. Reviews, second opinions and memory happen once per session at /feature-ladder:wrap. Reference; no agent preloads it."
+description: "The feature-ladder operating protocol - atomic feature runs (one cheap worker, verify.py, a merged PR labelled review: pending), the session subagent budget, which rung does what, the GLM tier, the confidence surface that replaced the gates, the outside-repo audit log and the handoff contracts. Reviews, second opinions and memory happen once per session at /model-router:wrap. Reference; no agent preloads it."
 ---
 
 # Orchestration ladder
@@ -28,12 +28,12 @@ coordinator's judgment.
 | C | `coordinator` | GLM 5.3 through OpenRouter (`external_coordinator.py`), or fable when the user picked Fable 5.2 up front; opus / xhigh as the fallback | Confidence, card, dispatch, verify.py, accept, merge: 12-24 turns |
 | FI | `integrator` | fable / medium | Once per feature, only after two or more different coding agents wrote code; coding tools (Read, Edit, Write, Bash, Glob, Grep) to reconcile seams, plus superpowers skills |
 | F-Low/High/Extra/Ultra | `second-opinion`, `deep-verifier`, `architect-escalation`, `ultra-investigator` | fable | Only with `--second-opinion`, `--escalate`, `--ultra` |
-| X | `codex-reviewer` | haiku / low driving OpenAI Codex | Only at `/feature-ladder:wrap --review` |
+| X | `codex-reviewer` | haiku / low driving OpenAI Codex | Only at `/model-router:wrap --review` |
 
 ## Flow
 
 ```
-/feature-ladder:feature "<request>"
+/model-router:feature "<request>"
   0. intake      scoper (Sonnet) settles the fields; ONE round of questions:
                  the session's subagent budget (first feature only), what is
                  uncertain and changes the model, open decisions
@@ -47,7 +47,7 @@ coordinator's judgment.
   4. coordinator verify.py re-runs the checks (no model), queues memory
                  lines, pr_checkpoint.py finish: PR, label review: pending,
                  merge the stack
-/feature-ladder:wrap [--review] [--adversarial] [--second-opinion]
+/model-router:wrap [--review] [--adversarial] [--second-opinion]
                  once at the end of the session: the reviews the user
                  scheduled, over the whole session (memory is also written
                  by a script when any session ends)
@@ -95,7 +95,7 @@ spawn past the session budget, past the feature's workers (+1 retry, +1
 design), a second mechanic or design step, the integrator before two coding
 agents have returned (or a second integrator), and inside a run any
 `codex-reviewer` or Fable rung the user did not enable. There is no memory
-agent: memory is written by `memory_gate.py flush` at `/feature-ladder:wrap`.
+agent: memory is written by `memory_gate.py flush` at `/model-router:wrap`.
 External workers check the same budget (`external_worker.py` exit 4).
 
 ## The confidence surface (what the gates became)

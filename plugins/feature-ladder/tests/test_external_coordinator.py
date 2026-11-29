@@ -163,7 +163,7 @@ class Dispatch(Base):
 
     def test_implementer_runs_on_its_own_model_and_effort_with_the_contract(self):
         f = self.card()
-        rc, out = self.call(ec.dispatch, {"--card": str(f), "--id": "T1", "--agent": "feature-ladder:implementer"},
+        rc, out = self.call(ec.dispatch, {"--card": str(f), "--id": "T1", "--agent": "model-router:implementer"},
                             result("TASK T1 - done\nChanged: server/map.ts\nRetained: none - nothing"))
         self.assertEqual(rc, 0, out)
         self.assertIn("plan worker: implementer on sonnet/medium", out)

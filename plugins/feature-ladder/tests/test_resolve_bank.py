@@ -82,7 +82,7 @@ class RepoCase(unittest.TestCase):
         return out.getvalue().strip()
 
     def pre(self, tool, tool_input):
-        out = self.hook("pretooluse", {"tool_name": f"mcp__plugin_feature-ladder_hindsight__{tool}",
+        out = self.hook("pretooluse", {"tool_name": f"mcp__plugin_model-router_hindsight__{tool}",
                                        "cwd": str(self.root), "tool_input": tool_input})
         return json.loads(out)["hookSpecificOutput"] if out else {}
 
@@ -199,13 +199,13 @@ class Hook(RepoCase):
         sent = out["updatedInput"]
         self.assertEqual(sent["bank_id"], "coding-agent::acme-widgets")
         self.assertEqual(memory_gate.retained_hashes(self.root), set())
-        self.hook("posttooluse", {"tool_name": "mcp__plugin_feature-ladder_hindsight__retain", "cwd": str(self.root),
+        self.hook("posttooluse", {"tool_name": "mcp__plugin_model-router_hindsight__retain", "cwd": str(self.root),
                                   "tool_input": sent, "tool_response": {"content": [{"type": "text", "text": "ok"}]}})
         self.assertEqual(len(memory_gate.retained_hashes(self.root)), 1)
 
     def test_a_retain_the_server_reported_as_an_error_is_not_recorded(self):
         sent = self.pre("retain", {"content": GOOD})["updatedInput"]
-        self.hook("posttooluse", {"tool_name": "mcp__plugin_feature-ladder_hindsight__retain", "cwd": str(self.root),
+        self.hook("posttooluse", {"tool_name": "mcp__plugin_model-router_hindsight__retain", "cwd": str(self.root),
                                   "tool_input": sent, "tool_response": {"isError": True, "content": []}})
         self.assertEqual(memory_gate.retained_hashes(self.root), set())
 

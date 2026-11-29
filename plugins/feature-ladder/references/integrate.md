@@ -10,7 +10,7 @@ Write the combined diff,
    feature base from run.json, not the current stack base; no `...HEAD`, so
    uncommitted work and earlier checkpoints are included),
    then dispatch ONE
-   `Agent(subagent_type="feature-ladder:integrator", model="fable", effort="medium", prompt="<every Evidence Packet, the diff path, the intake path, each card's Scope, the repo's build, type, lint and test commands>")`.
+   `Agent(subagent_type="model-router:integrator", model="fable", effort="medium", prompt="<every Evidence Packet, the diff path, the intake path, each card's Scope, the repo's build, type, lint and test commands>")`.
    It resolves seams and conflicts itself with its coding tools (Read, Edit,
    Write, Bash, Glob, Grep), runs the build/type/lint/test commands it was
    given, and returns an Evidence Packet whose first line is

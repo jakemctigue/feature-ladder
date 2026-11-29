@@ -5,7 +5,7 @@ model: opus
 effort: high
 color: blue
 skills:
-  - feature-ladder:worker-contract
+  - model-router:worker-contract
 maxTurns: 50
 tools:
   - Read
@@ -39,7 +39,7 @@ procedure and DESIGN.md headings as `domain-expert`, with these additions:
   nothing relevant is stored). For a narrower question about prior failed
   approaches, run once `python3 ${CLAUDE_PLUGIN_ROOT}/skills/hindsight-memory/scripts/recall.py --query "<question>" --paths <files>`.
 
-Memory: list what is durable under `Memory candidates:` in your packet (kind `decision`). Do not call `retain`: the coordinator queues it and memory is written once, at the end of the session, by `memory_gate.py flush` at `/feature-ladder:wrap` (a script, no agent). End with `Retained: deferred - <n> candidates`.
+Memory: list what is durable under `Memory candidates:` in your packet (kind `decision`). Do not call `retain`: the coordinator queues it and memory is written once, at the end of the session, by `memory_gate.py flush` at `/model-router:wrap` (a script, no agent). End with `Retained: deferred - <n> candidates`.
 Include the key decision and why, rejected options with reasons, and
 invariants not documented in the repo.
 

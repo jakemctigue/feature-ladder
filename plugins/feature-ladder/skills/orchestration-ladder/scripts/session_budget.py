@@ -10,7 +10,7 @@ spawn in that session (asked in the intake round of the first feature):
 
 The intake scout and the coordinator are not counted; every worker, expert,
 reviewer and mechanic is, and so is every external (GLM) worker. Outside an
-active run only feature-ladder:* agents are counted, so an unrelated Explore
+active run only model-router:* (or legacy feature-ladder:*) agents are counted, so an unrelated Explore
 or web-fetch spawn never spends the ladder's budget. State lives in
 <main checkout>/.feature-ladder/session.json (git-ignored); it is written
 atomically under a lock, and a file that does not parse denies spawns instead
@@ -35,7 +35,7 @@ picks Fable on its own: with no answer (--auto) the coordinator runs on GLM
 As a PreToolUse hook on Agent/Task it denies a spawn when:
   - the session budget is spent;
   - a run is active and the spawn is something a feature run never does:
-      codex-reviewer (it belongs to /feature-ladder:wrap; the removed
+      codex-reviewer (it belongs to /model-router:wrap; the removed
       memory-scribe name stays denied so nothing spawns a stand-in),
       any Fable rung or `model: fable` except the integrator, unless the
       run's switches allow it (--second-opinion, --escalate, --ultra);
@@ -55,7 +55,7 @@ As a PreToolUse hook on Agent/Task it denies a spawn when:
                                                   for spawns no hook sees (external workers);
                                                   exit 0 allowed, 4 denied (reason on stdout)
     session_budget.py remember --line "[kind] fact" [--line ...] [--cwd DIR]
-                                                  queue memories for /feature-ladder:wrap; each
+                                                  queue memories for /model-router:wrap; each
                                                   line must pass memory_gate.py (else rejected
                                                   with the reason)
     session_budget.py memory [--cwd DIR]          print the queued memories
@@ -146,6 +146,8 @@ def save(root, sess):
     _write(_path(root, "session.json"), sess)
 
 
+# This plugin's agent types: the current name, then the legacy one an old install still sends.
+PLUGIN_PREFIXES = ("model-router:", "feature-ladder:")
 UNREADABLE = ("feature-ladder: .feature-ladder/session.json is unreadable ({why}), so the session's subagent "
               "budget cannot be checked. Do not spawn; tell the user to run `session_budget.py new` (the "
               "budget is asked again) or repair the file.")
@@ -280,7 +282,7 @@ def _check(root, agent, model, via):
         mine = [e for e in sess.get("spawned", []) if _same_run(e, run)]
         if agent in WRAP_ONLY:
             return False, (f"feature-ladder: {agent} does not run inside a feature run; reviews and memory "
-                           "happen once at the end of the session with /feature-ladder:wrap. Carry on without it.")
+                           "happen once at the end of the session with /model-router:wrap. Carry on without it.")
         workers = [e for e in mine if e["agent"] not in DESIGN_RUNGS and e["agent"] != INTEGRATOR]
         if agent == INTEGRATOR:
             distinct = {(e["agent"], str(e.get("model") or "").lower()) for e in workers}
@@ -440,7 +442,7 @@ def hook_pretooluse(payload):
     if not (Path(root) / ".feature-ladder").is_dir():
         return None
     agent_type = str(ti.get("subagent_type") or "general-purpose")
-    if active_run(root) is None and not agent_type.startswith("feature-ladder:"):
+    if active_run(root) is None and not agent_type.startswith(PLUGIN_PREFIXES):
         return None  # not a ladder agent and no run: not the ladder's budget to spend
     allowed, reason = check(root, agent_type, ti.get("model"))
     if allowed:

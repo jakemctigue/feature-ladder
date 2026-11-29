@@ -8,7 +8,7 @@ the skill. The suite has no YAML dependency, so this checks the rule directly.
 
 A value that starts with "[" or "{" is a YAML flow collection: it must close at
 the end of the line (`[--review] [--base <ref>]` is invalid YAML and made the
-host drop /feature-ladder:wrap), and it is a list or mapping, never a string,
+host drop /model-router:wrap), and it is a list or mapping, never a string,
 so the text keys (name, description, argument-hint) must be quoted instead.
 When PyYAML happens to be installed, every frontmatter is also parsed with it.
 

@@ -1,6 +1,6 @@
 ---
 name: cross-model-review
-description: Cross-model second opinion for feature-ladder. OpenAI Codex (official CLI, the user's own Codex sign-in) reviews a whole session's Claude-written code once, at /feature-ladder:wrap --review, and optionally writes and runs adversarial tests. Never per feature. Covers when it runs, how findings are triaged, and the guards.
+description: Cross-model second opinion for feature-ladder. OpenAI Codex (official CLI, the user's own Codex sign-in) reviews a whole session's Claude-written code once, at /model-router:wrap --review, and optionally writes and runs adversarial tests. Never per feature. Covers when it runs, how findings are triaged, and the guards.
 ---
 
 # Cross-model review (Codex)
@@ -17,9 +17,9 @@ limits. No credentials are read, copied, or passed around by this plugin.
 
 | Trigger | Mode | Codex reasoning effort |
 |---|---|---|
-| `/feature-ladder:wrap --review`, once at the end of a session (many features) | `review`, once, over the whole session's diff | medium; high when a feature of the session was flagged security, persistence, concurrency, cross-system, public API or irreversible (wrap passes `--flags auto`, which reads the session's intakes) |
-| `/feature-ladder:wrap --adversarial` | `review` then `adversarial`, once each | same rule as review |
-| `/feature-ladder:codex-review [--adversarial]` | on demand, any branch or uncommitted work | medium unless `--flags` or `--tier` is passed |
+| `/model-router:wrap --review`, once at the end of a session (many features) | `review`, once, over the whole session's diff | medium; high when a feature of the session was flagged security, persistence, concurrency, cross-system, public API or irreversible (wrap passes `--flags auto`, which reads the session's intakes) |
+| `/model-router:wrap --adversarial` | `review` then `adversarial`, once each | same rule as review |
+| `/model-router:codex-review [--adversarial]` | on demand, any branch or uncommitted work | medium unless `--flags` or `--tier` is passed |
 
 The script never reads the diff to pick an effort: it is high only for
 `--tier` T4/T5/ESC/D or a risk flag in `--flags`, medium otherwise.
@@ -43,7 +43,7 @@ A review usually takes a few minutes. Each Codex call is capped at
 
 ## How it is run
 
-`/feature-ladder:wrap` dispatches `codex-reviewer` (haiku/low), which runs
+`/model-router:wrap` dispatches `codex-reviewer` (haiku/low), which runs
 `scripts/codex_review.py` and returns Codex's output verbatim. Codex runs with:
 
 - **review**: read-only sandbox. It may read the repo and run git, nothing else.
@@ -65,11 +65,11 @@ remains, the script writes
 `.feature-ladder/reviews/<slug>-codex-verify-card.md` listing every finding's
 repro command, for the user (or the next feature's worker) to run.
 
-At `/feature-ladder:wrap` the findings are reported, not fixed:
+At `/model-router:wrap` the findings are reported, not fixed:
 
 - **critical / high / medium**: listed with file, line, the suggested fix and
   the repro command; each confirmed bug becomes its own
-  `/feature-ladder:feature` request that the user starts (one cheap worker,
+  `/model-router:feature` request that the user starts (one cheap worker,
   the repro as its "Done when").
 - **low**: already set aside by the script; listed from the JSON record.
 - **Disputed**: one `second-opinion` (fable/low) question only with

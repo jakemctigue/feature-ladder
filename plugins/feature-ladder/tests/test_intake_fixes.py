@@ -316,7 +316,7 @@ class SavedIntake(unittest.TestCase):
         self.intake_dir = self.root / ".feature-ladder" / "intake"
 
     def confirm(self, **over):
-        """scan -> apply through the CLI, as /feature-ladder:scope does."""
+        """scan -> apply through the CLI, as /model-router:scope does."""
         scan = intake.scan(REQUEST, str(self.root))
         prop = dict(scan, fields=high())
         pf, af = self.root / "p.json", self.root / "a.json"

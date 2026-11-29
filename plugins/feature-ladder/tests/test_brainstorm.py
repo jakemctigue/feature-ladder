@@ -488,7 +488,7 @@ class Wiring(unittest.TestCase):
     def test_the_brainstorm_adds_no_agent_beyond_the_scout(self):
         feature = (pf.REFS / "brainstorm.md").read_text(encoding="utf-8")  # section 0b moved here
         section = feature.split("## 0b. Brainstorm")[1].split("\n## 1. ")[0]
-        agents = set(re.findall(r'subagent_type="feature-ladder:([a-z-]+)"', section))
+        agents = set(re.findall(r'subagent_type="model-router:([a-z-]+)"', section))
         self.assertEqual(agents, {"scoper"})
         self.assertNotIn("opus", section.lower())
         self.assertNotIn("fable", section.lower())

@@ -1,5 +1,5 @@
 ---
-description: End a coding session - write the session's queued memories to Hindsight now (a script, no model; the session-end hook also does it unattended), and only if you ask for them, run ONE review over everything the session built (Codex, adversarial tests, a Fable second opinion). Run it once after many features, never per feature. Usage - /feature-ladder:wrap [--review] [--adversarial] [--second-opinion] [--base <ref>]
+description: End a coding session - write the session's queued memories to Hindsight now (a script, no model; the session-end hook also does it unattended), and only if you ask for them, run ONE review over everything the session built (Codex, adversarial tests, a Fable second opinion). Run it once after many features, never per feature. Usage - /model-router:wrap [--review] [--adversarial] [--second-opinion] [--base <ref>]
 argument-hint: "[--review] [--adversarial] [--second-opinion] [--base <ref>]"
 ---
 
@@ -26,7 +26,7 @@ feature of the session in one pass. (`base` in that file is only the last
 run's base. If `session_base_sha` is missing, the run was started by an older
 version: use `base` and say the review covers the last feature only.)
 
-- `--review`: dispatch `feature-ladder:codex-reviewer` (model haiku, effort
+- `--review`: dispatch `model-router:codex-reviewer` (model haiku, effort
   low) once with the command
   `python3 "${CLAUDE_PLUGIN_ROOT}/skills/cross-model-review/scripts/codex_review.py" review --slug wrap-<date> --base <base> --flags auto`.
   `--flags auto` makes the script read the risk flags of this session's
@@ -36,14 +36,14 @@ version: use `base` and say the review covers the last feature only.)
   reported as "Codex review skipped: <reason>".
 - `--adversarial`: afterwards, once more with `adversarial` in place of
   `review` (implies `--review`).
-- `--second-opinion`: send `feature-ladder:second-opinion` (fable/low) ONE
+- `--second-opinion`: send `model-router:second-opinion` (fable/low) ONE
   question: the most consequential open point from the review (or, without a
   review, the riskiest decision in the session's FEATURE-REPORT files), with
   the excerpt it needs. Never more than one.
 
 Show the findings grouped by severity with the verification card path. Do not
 fix anything here: each confirmed bug becomes its own
-`/feature-ladder:feature` request, which the user starts. Each spawn above
+`/model-router:feature` request, which the user starts. Each spawn above
 counts against the session's subagent budget; a denied spawn is final, so
 report what was skipped.
 

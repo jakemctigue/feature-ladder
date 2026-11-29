@@ -43,7 +43,7 @@ class PluginManifest(unittest.TestCase):
         for key in ("name", "version", "description", "license"):
             self.assertTrue(p.get(key), key)
         self.assertRegex(p["version"], r"^\d+\.\d+\.\d+$")
-        self.assertEqual(p["name"], "feature-ladder")
+        self.assertEqual(p["name"], "model-router")
 
     def test_marketplace_points_at_this_plugin(self):
         m = jload(REPO / ".claude-plugin" / "marketplace.json")
@@ -123,7 +123,7 @@ class Components(unittest.TestCase):
                 self.assertIn(fm.get("model"), {"haiku", "sonnet", "opus", "fable", "inherit"})
                 for skill in fm.get("skills[]", []):
                     ns, _, name = skill.partition(":")
-                    self.assertEqual(ns, "feature-ladder", skill)
+                    self.assertEqual(ns, "model-router", skill)
                     self.assertTrue((PLUGIN / "skills" / name / "SKILL.md").is_file(), skill)
 
     def test_every_command_has_a_description(self):

@@ -33,7 +33,7 @@ Three deterministic steps (the scoper agent fills the judgment in between):
           The output also carries `budget` (binding: workers, design step,
           coordinator turns; never a review, a scribe or a Fable call),
           `codex` ({"review": false, "at_wrap": [...]}: reviews never run
-          during a feature; the hints say why /feature-ladder:wrap --review
+          during a feature; the hints say why /model-router:wrap --review
           may be worth it at the end of the session), `switches` and
           `secrets` (names the feature needs, never values). A
           `session_agents` decision sets the session's subagent budget.
@@ -67,7 +67,7 @@ Three deterministic steps (the scoper agent fills the judgment in between):
 
   find    "<request>" [--cwd DIR] [--mark]
           Prints the path of a confirmed, not-yet-used intake for exactly this
-          request text (from /feature-ladder:scope or a run that never
+          request text (from /model-router:scope or a run that never
           started); prints nothing if there is none. It only looks: the run
           that builds from the intake uses it up (`pr_checkpoint.py start
           --intake` stamps it), so scoping twice changes nothing. --mark uses
@@ -438,7 +438,7 @@ ALGORITHMIC = ["algorithm", "parser", "lexer", "compiler", "interpreter", "sched
 
 def codex_recommendation(fields, text, route):
     """Deterministic. A feature run never reviews: Codex, adversarial tests and
-    second opinions are an end-of-session step (/feature-ladder:wrap --review).
+    second opinions are an end-of-session step (/model-router:wrap --review).
     The hints only say why that step may be worth scheduling."""
     hints = []
     if route.get("size") == "L" or route.get("model") == "opus":

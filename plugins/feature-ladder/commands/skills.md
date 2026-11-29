@@ -1,5 +1,5 @@
 ---
-description: Dry-run the deterministic skill selector - show which skills a task would get and why. Usage - /feature-ladder:skills <task JSON | free text | --list | --scan>
+description: Dry-run the deterministic skill selector - show which skills a task would get and why. Usage - /model-router:skills <task JSON | free text | --list | --scan>
 argument-hint: <task JSON, a task description, --list, or --scan>
 ---
 

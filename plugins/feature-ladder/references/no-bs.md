@@ -1,4 +1,4 @@
-# `--no-bs` (read when `--no-bs` is given, or by `/feature-ladder:feature:nobs`)
+# `--no-bs` (read when `--no-bs` is given, or by `/model-router:feature:nobs`)
 
 Switch effect, in full:
 

@@ -73,8 +73,9 @@ PLUGIN_ROOT = HERE.parents[1].parent  # .../plugins/feature-ladder
 ORCH_DEFAULTS = {"model": "z-ai/glm-5.3", "max_turns": 40, "timeout": 5400}
 # The coordinator runs scripts, writes cards and reports; it writes no feature
 # code. Hindsight recall stays for recall.py's mcp_fallback; retain never runs in a run.
-COORD_TOOLS = "Bash,Read,Write,Edit,Glob,Grep,mcp__plugin_feature-ladder_hindsight__recall"
-COORD_DISALLOWED = "Agent,Task,Skill,WebSearch,WebFetch,NotebookEdit,mcp__plugin_feature-ladder_hindsight__retain"
+COORD_TOOLS = "Bash,Read,Write,Edit,Glob,Grep,mcp__plugin_model-router_hindsight__recall"
+COORD_DISALLOWED = ("Agent,Task,Skill,WebSearch,WebFetch,NotebookEdit,mcp__plugin_model-router_hindsight__retain,"
+                    "mcp__plugin_feature-ladder_hindsight__retain")
 # Long enough for a worker command in the foreground (external_worker's 1500 s and a margin):
 # a print-mode session cannot wait for a background command's notification.
 BASH_TIMEOUT_MS = "1800000"
@@ -104,12 +105,12 @@ PLAN_AGENTS = {"implementer", "senior-implementer", "mechanic", "evidence-collec
                "ultra-investigator"}
 NEVER_DISPATCHED = {"coordinator": "the coordinator does not start another coordinator",
                     "scoper": "the intake scout runs before the coordinator, never inside a run",
-                    "codex-reviewer": "reviews happen once, at /feature-ladder:wrap",
-                    "memory-scribe": "memory is written by memory_gate.py flush at /feature-ladder:wrap"}
+                    "codex-reviewer": "reviews happen once, at /model-router:wrap",
+                    "memory-scribe": "memory is written by memory_gate.py flush at /model-router:wrap"}
 CODING_TOOLS = ["Bash", "Read", "Edit", "Write", "MultiEdit", "Glob", "Grep"]
 WEB_TOOLS = ["WebFetch", "WebSearch"]
 ALWAYS_DISALLOWED = ["Agent", "Task", "Skill", "NotebookEdit",
-                     "mcp__plugin_feature-ladder_hindsight__retain"]
+                     "mcp__plugin_model-router_hindsight__retain", "mcp__plugin_feature-ladder_hindsight__retain"]
 
 
 def config(cwd):
@@ -401,7 +402,7 @@ def dispatch(args):
     if fm.get("tools"):  # the agent file's allowlist: nothing outside it is offered
         allowed = [t for t in allowed if t in fm["tools"]]
     role = with_plugin_root(_strip_frontmatter(text))
-    if "feature-ladder:worker-contract" in fm.get("skills", []) or agent != "integrator":
+    if any(s in fm.get("skills", []) for s in ("model-router:worker-contract", "feature-ladder:worker-contract")) or agent != "integrator":
         role += "\n\n" + ew.contract_text()
     system_file = _write_temp(with_plugin_root(role), f"fl-{agent}-")
     cmd = [exe, "-p", "--model", model, "--effort", effort, "--output-format", "json", "--max-turns", str(max_turns),

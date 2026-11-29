@@ -8,4 +8,4 @@
 
 `--codex` and `--adversarial` no longer run per feature: if given, say in one
 line that reviews run once at the end of the session with
-`/feature-ladder:wrap --review [--adversarial]`, and continue without them.
+`/model-router:wrap --review [--adversarial]`, and continue without them.

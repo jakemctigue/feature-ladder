@@ -274,7 +274,7 @@ class Cli(unittest.TestCase):
         self.assertNotIn("Silk", plain.stdout)
 
     def test_build_no_bs_among_the_switches_labels_the_silk_tier(self):
-        # /feature-ladder:feature ... --researcher --no-bs passes it in --switches (step 3b).
+        # /model-router:feature ... --researcher --no-bs passes it in --switches (step 3b).
         r = self.run_cli("build", "--proposal", str(self.pp), "--no-skills", "--switches", "researcher,no-bs")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("Predicted rung: DeepSeek V4.1 Flash (Silk);", r.stdout)

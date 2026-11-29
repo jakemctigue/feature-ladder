@@ -3,7 +3,7 @@
 SubagentStop hook: make sure the coordinator queued the feature's memories for
 the end of the session (session_budget.py remember) before finishing.
 
-Memory is written once per session, at /feature-ladder:wrap, so workers no
+Memory is written once per session, at /model-router:wrap, so workers no
 longer retain anything: their `Memory candidates:` line carries it and a bounce
 would only cost an extra turn. Only the coordinator is checked: if its last
 message has no line starting with "Retained:", the stop is blocked once with a
@@ -102,14 +102,14 @@ def main() -> int:
         print(json.dumps({"decision": "block", "reason": (
             f"feature-ladder: the footer says {claimed.group(1)} lines were queued, but the memory queue is empty. "
             "Queue them now in one call (session_budget.py remember --line ... --line ...) and repeat the footer, "
-            "or end with 'Retained: deferred - 0 lines queued for /feature-ladder:wrap' if nothing is worth keeping.")}))
+            "or end with 'Retained: deferred - 0 lines queued for /model-router:wrap' if nothing is worth keeping.")}))
         return 0
 
     reason = (
         "feature-ladder: before finishing, queue the outcome line and the packets' memory "
         "candidates in one call (session_budget.py remember --line ... --line ...; do not "
         "call retain), then end your final message with "
-        "'Retained: deferred - <n> lines queued for /feature-ladder:wrap'."
+        "'Retained: deferred - <n> lines queued for /model-router:wrap'."
     )
     print(json.dumps({"decision": "block", "reason": reason}))
     return 0

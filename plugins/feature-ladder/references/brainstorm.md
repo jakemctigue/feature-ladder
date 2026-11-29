@@ -1,4 +1,4 @@
-# Brainstorm flow (read for `--brainstorm`, `--from-brainstorm` or `/feature-ladder:brainstorm`)
+# Brainstorm flow (read for `--brainstorm`, `--from-brainstorm` or `/model-router:brainstorm`)
 
 Switch effects, in full:
 
@@ -26,7 +26,7 @@ With `--from-brainstorm`, go straight to 6.
    detail this app needs that the sheet lacks), drafts the feature list and
    runs `B decide`:
    ```
-   Agent(subagent_type="feature-ladder:scoper", model="sonnet", effort="medium", name="app-brainstorm",
+   Agent(subagent_type="model-router:scoper", model="sonnet", effort="medium", name="app-brainstorm",
          prompt="Request: <request text>\nMode: brainstorm\nDecide mode: <auto | default>\nFollow your instructions exactly.")
    ```
 3. **Ask** (skip with `--auto`). Show one line of counts (`counts`:
@@ -88,7 +88,7 @@ With `--from-brainstorm`, go straight to 6.
    the next feature (with `--from-brainstorm`:
    `B next --build <first when a feature id was given, else all> [--app <app-slug>] [--feature <feature-id>]`;
    if it names no sheet, say "No concluded brainstorm here: run
-   `/feature-ladder:feature <the app> --brainstorm` first" and stop). Relay
+   `/model-router:feature <the app> --brainstorm` first" and stop). Relay
    any `warning`. While `feature` is not null:
    - run steps 1 to 5 below for `feature.request` exactly as for a single
      feature, in `--auto` mode (nothing is asked again; the session answers
@@ -102,7 +102,7 @@ With `--from-brainstorm`, go straight to 6.
      (without `--feature`).
    When `feature` is null, relay its `note` (finished, blocked, plan only, or
    the session budget is spent) with `remaining`, and add: "Continue with
-   `<handoff.command from the sheet>`" (`/feature-ladder:feature --from-brainstorm <slug>`).
+   `<handoff.command from the sheet>`" (`/model-router:feature --from-brainstorm <slug>`).
 
 Without `--brainstorm` or `--from-brainstorm` none of this runs, and the
 scout never loads its brainstorm instructions (`B guide`).

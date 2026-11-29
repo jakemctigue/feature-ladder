@@ -40,7 +40,7 @@ per line as `[kind] fact` (kind: `decision|convention|pitfall|interface|test-str
 naming the path, identifier or command it is about. Only what a future task
 in this repo would act on; never a summary of what you did.
 The coordinator queues them and memory is written once, at the end of the
-session, by `memory_gate.py flush` at `/feature-ladder:wrap` (a script, no
+session, by `memory_gate.py flush` at `/model-router:wrap` (a script, no
 agent). Never include secrets or personal data, or
 anything already in the repo's docs.
 

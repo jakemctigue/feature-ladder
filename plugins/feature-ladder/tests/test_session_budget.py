@@ -117,7 +117,7 @@ class Refund(Base):
         self.assertTrue(session_budget.check(self.root, "implementer", "sonnet")[0])
         self.assertTrue(session_budget.check(self.root, "implementer", "glm", via="external")[0])
         self.assertFalse(session_budget.check(self.root, "implementer", "glm", via="external")[0])  # S = 2, spent
-        self.assertTrue(session_budget.refund(self.root, "feature-ladder:implementer", "glm", via="external"))
+        self.assertTrue(session_budget.refund(self.root, "model-router:implementer", "glm", via="external"))
         self.assertEqual(session_budget.status(self.root)["used"], 1)
         self.assertTrue(session_budget.check(self.root, "implementer", "glm", via="external")[0])
 

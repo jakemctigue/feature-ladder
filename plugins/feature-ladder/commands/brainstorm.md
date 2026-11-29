@@ -1,5 +1,5 @@
 ---
-description: "Settle every application and architecture detail of a whole app first, with as many questions as it takes, store the architecture in Hindsight, then build it feature by feature (one atomic ladder run each). Usage - /feature-ladder:brainstorm <description> [--auto] [--no-merge] [--orchestrator glm|fable|opus] | /feature-ladder:brainstorm --from [app-slug] [feature-id]"
+description: "Settle every application and architecture detail of a whole app first, with as many questions as it takes, store the architecture in Hindsight, then build it feature by feature (one atomic ladder run each). Usage - /model-router:brainstorm <description> [--auto] [--no-merge] [--orchestrator glm|fable|opus] | /model-router:brainstorm --from [app-slug] [feature-id]"
 argument-hint: <app description> [--auto] [--no-merge] [--orchestrator glm|fable|opus] | --from [app-slug] [feature-id]
 ---
 

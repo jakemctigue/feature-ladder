@@ -30,7 +30,7 @@ turns `provider: glm` into an external OpenRouter runner when it is set up.
 Spawn exactly what it returns:
 
 ```
-Agent(subagent_type="feature-ladder:<agent>", model="<model>", effort="<effort>", prompt=<Task Card>)
+Agent(subagent_type="model-router:<agent>", model="<model>", effort="<effort>", prompt=<Task Card>)
 ```
 
 Run `route.py --table` to print the scoring rules; `--describe "<text>"` gives a
@@ -39,7 +39,7 @@ keyword pre-fill that must be reviewed (it cannot know files/loc).
 ## Intake: settling the fields before work starts
 
 `scripts/intake.py` fills the feature-level fields before anything is
-delegated (driven by the `scoper` agent and `/feature-ladder:feature`):
+delegated (driven by the `scoper` agent and `/model-router:feature`):
 
 1. `scan "<request>"` - read-only repo scan: first guess, confidence and evidence
    for every field; candidate files; test command; git state.
@@ -88,7 +88,7 @@ The coordinator treats the confirmed intake as binding for per-task fields.
    `.feature-ladder/session-memory-architecture.md` and written to Hindsight
    outside the per-session cap, tagged `architecture`.
 7. `next` / `done` hand the features out one at a time (`next --app SLUG
-   --feature ID --build all|first` is what `/feature-ladder:feature
+   --feature ID --build all|first` is what `/model-router:feature
    --from-brainstorm` calls); `context --feature ID` is the short block that
    feature's cards carry (the details it covers plus stack, layout and
    tests), never the whole sheet.

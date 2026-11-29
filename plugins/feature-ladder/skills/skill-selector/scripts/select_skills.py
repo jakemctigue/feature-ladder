@@ -73,7 +73,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve()
 SKILL_DIR = HERE.parents[1]                 # .../skills/skill-selector
 PLUGIN_ROOT = HERE.parents[3]               # .../feature-ladder
-PLUGIN_NAME = "feature-ladder"
+PLUGIN_NAME = "model-router"
 GROUPS = ("roles", "kinds", "globs", "keywords", "all_keywords", "flags")
 HEAD_CHARS = 4096                           # a SKILL.md frontmatter normally ends well inside this
 

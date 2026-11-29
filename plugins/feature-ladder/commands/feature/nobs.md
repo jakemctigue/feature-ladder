@@ -1,5 +1,5 @@
 ---
-description: "The same feature run as /feature-ladder:feature with the cheap tier on Silk Compute (open-weight models, for this run only; needs SILK_API_KEY, otherwise the cards run on Claude and say why). Usage - /feature-ladder:feature:nobs <description> [--auto] [--no-merge] [--orchestrator glm|fable|opus] [--researcher]"
+description: "The same feature run as /model-router:feature with the cheap tier on Silk Compute (open-weight models, for this run only; needs SILK_API_KEY, otherwise the cards run on Claude and say why). Usage - /model-router:feature:nobs <description> [--auto] [--no-merge] [--orchestrator glm|fable|opus] [--researcher]"
 argument-hint: <feature description> [--auto] [--no-merge] [--orchestrator glm|fable|opus] [--researcher]
 ---
 

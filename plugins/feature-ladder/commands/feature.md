@@ -1,5 +1,5 @@
 ---
-description: "Add ONE feature with the orchestration ladder, atomically - just the code change and its tests. A Sonnet scout settles every routing variable; you answer only what is uncertain (and, once per session, which model orchestrates - GLM 5.3 through OpenRouter or Fable 5.2 - and how many subagents the session may spawn); then one worker (GLM 5.3 Flash or Sonnet medium for most work) builds it on its own branch, the stack is merged and labelled review: pending, and what ran outside the repo is listed for you. Apart from an orchestrator you picked, Fable only integrates when two or more coding agents wrote code. No reviews, no scribes - those are /feature-ladder:wrap at the end of the session. With --brainstorm, every application and architecture detail of the whole app is settled first, with as many questions as it takes (all before anything is built), the architecture is stored in Hindsight, and the app is split into features; at the end it offers to pass them to the implementer (one ladder run each) now or later. --from-brainstorm builds the queue of a concluded brainstorm without re-typing anything. Usage - /feature-ladder:feature <description> [--auto] [--no-merge] [--orchestrator glm|fable|opus] [--brainstorm] [--from-brainstorm [app-slug] [feature-id]] [--researcher] [--no-bs] [--second-opinion] [--escalate] [--ultra]"
+description: "Add ONE feature with the orchestration ladder, atomically - just the code change and its tests. A Sonnet scout settles every routing variable; you answer only what is uncertain (and, once per session, which model orchestrates - GLM 5.3 through OpenRouter or Fable 5.2 - and how many subagents the session may spawn); then one worker (GLM 5.3 Flash or Sonnet medium for most work) builds it on its own branch, the stack is merged and labelled review: pending, and what ran outside the repo is listed for you. Apart from an orchestrator you picked, Fable only integrates when two or more coding agents wrote code. No reviews, no scribes - those are /model-router:wrap at the end of the session. With --brainstorm, every application and architecture detail of the whole app is settled first, with as many questions as it takes (all before anything is built), the architecture is stored in Hindsight, and the app is split into features; at the end it offers to pass them to the implementer (one ladder run each) now or later. --from-brainstorm builds the queue of a concluded brainstorm without re-typing anything. Usage - /model-router:feature <description> [--auto] [--no-merge] [--orchestrator glm|fable|opus] [--brainstorm] [--from-brainstorm [app-slug] [feature-id]] [--researcher] [--no-bs] [--second-opinion] [--escalate] [--ultra]"
 argument-hint: <feature description> [--auto] [--no-merge] [--orchestrator glm|fable|opus] [--brainstorm] [--from-brainstorm [app-slug] [feature-id]] [--researcher] [--no-bs] [--second-opinion] [--escalate] [--ultra]
 ---
 
@@ -16,7 +16,7 @@ the plugin's hooks running), Read `no-hooks.md` first.
 ## 0. Switches
 
 Separate the request text from these switches (`--brainstorm`, `--from-brainstorm`, `--no-bs`
-are also `/feature-ladder:brainstorm` and `/feature-ladder:feature:nobs`).
+are also `/model-router:brainstorm` and `/model-router:feature:nobs`).
 
 | Switch | Effect |
 |---|---|
@@ -49,12 +49,12 @@ First check for a saved intake:
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/complexity-router/scripts/intake.py" find "<request text>"
 ```
 If it prints a path, that intake was confirmed by the user earlier
-(`/feature-ladder:scope`, or an aborted run): use it, tell the user in one line
+(`/model-router:scope`, or an aborted run): use it, tell the user in one line
 "Reusing the intake you confirmed at <time>", and skip to step 4.
 
 Otherwise dispatch the scout:
 ```
-Agent(subagent_type="feature-ladder:scoper", model="sonnet", effort="medium", name="feature-scoper",
+Agent(subagent_type="model-router:scoper", model="sonnet", effort="medium", name="feature-scoper",
       prompt="Feature request: <request text>\nMode: <auto | default>\nFollow your instructions exactly.")
 ```
 (In a brainstorm run, step 0b adds an `App context: ...` block to this prompt.)
@@ -116,4 +116,4 @@ and show its output verbatim: one row per thread of this feature (the
 orchestrator and every worker) with what it cost, then what is left on the
 OpenRouter account and the Hindsight status. Never leave it out and never
 retype its numbers. End with one line:
-"Subagents left this session: <left from session_budget.py status>. At the end of the session run `/feature-ladder:wrap` (add `--review` for one Codex pass over everything)."
+"Subagents left this session: <left from session_budget.py status>. At the end of the session run `/model-router:wrap` (add `--review` for one Codex pass over everything)."

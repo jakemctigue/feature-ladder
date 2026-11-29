@@ -21,7 +21,7 @@ gated by branches.
              base instead, so every feature of a session lands on the same
              base. run.json also records base_sha (where this run began) and
              session_base_sha (where the session's first run began), which
-             /feature-ladder:wrap reviews from.
+             /model-router:wrap reviews from.
 
   checkpoint --title T --body-file F
              For a critical decision: commit everything, push, open a DRAFT PR

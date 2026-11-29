@@ -22,7 +22,7 @@ one pitfall, sources cited, no code changes) and run
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/orchestration-ladder/scripts/external_worker.py" run --card .feature-ladder/cards/<slug>-E1.md --id E1 --rung evidence-collector --timeout 540
 ```
-Exit 3 (OpenRouter unavailable): dispatch `feature-ladder:evidence-collector`
+Exit 3 (OpenRouter unavailable): dispatch `model-router:evidence-collector`
 (Haiku medium) with the same card instead. Then build the brief from the
 confirmed intake:
 ```

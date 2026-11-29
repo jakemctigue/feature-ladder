@@ -39,7 +39,7 @@ flowchart LR
     E --> F["5 · verify.py<br/>re-runs checks, no model"]
     F --> G["6 · Finish<br/>report, merge stack,<br/>review: pending"]
     G -. "session ends" .-> M["memory flush<br/>script, no model"]
-    G -. "end of session" .-> W["/feature-ladder:wrap<br/>ledger, reviews if asked"]
+    G -. "end of session" .-> W["/model-router:wrap<br/>ledger, reviews if asked"]
 ```
 
 For a whole app, `--brainstorm` puts one step in front: every application and
@@ -58,7 +58,7 @@ flowchart LR
     F -- "no" --> H["brainstorm.py remember<br/>architecture to Hindsight"]
     H --> P{"Pass it to the<br/>implementer now?"}
     P -- "every feature / the first" --> N["Feature queue<br/>same path as --from-brainstorm"]
-    P -- "not now" --> L["later:<br/>/feature-ladder:feature --from-brainstorm"]
+    P -- "not now" --> L["later:<br/>/model-router:feature --from-brainstorm"]
     L --> N
     N --> R["one atomic run per feature"]
 ```
@@ -172,7 +172,7 @@ refused entry stops the merge and is reported. Nothing is forced.
 
 ### Memory and the end of the session
 
-| Hindsight memory: in every mode, only what is relevant | `/feature-ladder:wrap` |
+| Hindsight memory: in every mode, only what is relevant | `/model-router:wrap` |
 |---|---|
 | One bank per repository; project tags, untagged memories excluded | Always: memory flush, close the budget, print the ledger |
 | `recall.py`: one recall per feature, only facts naming the work's files or words; stale and duplicates dropped, ≤ 5, plus ≤ 4 stored architecture decisions in the feature's area | `--review`: Codex, read-only, low findings dropped by script |
@@ -202,6 +202,9 @@ refused entry stops the merge and is reported. Nothing is forced.
 | `brief.py` | Research brief: cost label per agent, no build |
 
 The details of each part follow below.
+
+Workers run each Done-when check through `quiet.py -- "<command>"`, which
+prints one line for a pass and the last 40 lines for a failure.
 
 ---
 
@@ -277,7 +280,7 @@ The details of each part follow below.
   switch.
 - **Reviews and memory once per session, not per feature.** Codex review,
   adversarial tests and a Fable second opinion run only when you schedule
-  them with `/feature-ladder:wrap`, once, over everything the session built.
+  them with `/model-router:wrap`, once, over everything the session built.
   Memory is written by a script, through a strict gate, whenever a session
   ends (wrap does it too).
 - **Hooks enforce the budget.** A spawn hook denies any subagent past the
@@ -321,7 +324,7 @@ The details of each part follow below.
 | `gcloud` signed in | `with_secrets.py` fetches secret values for the one command that needs them | Workers cannot run commands that need a secret |
 | The `fable` model on your account | The integrator and the opt-in Fable rungs | Change those agents' `model:` lines |
 
-Confirm the OpenRouter side with `/feature-ladder:workers check --probe`: it
+Confirm the OpenRouter side with `/model-router:workers check --probe`: it
 validates the key, shows remaining credit and pings each model.
 
 ---
@@ -332,20 +335,24 @@ validates the key, shows remaining credit and pings each model.
 
 ```bash
 claude plugin marketplace add jakemctigue/feature-ladder
-claude plugin install feature-ladder@feature-ladder
+claude plugin install model-router@feature-ladder
 ```
 
 Or inside a session: `/plugin marketplace add jakemctigue/feature-ladder`,
-then `/plugin install feature-ladder@feature-ladder`. To check the install,
-`/agents` should list the fourteen `feature-ladder:*` agents, and `/mcp` should
-show `plugin:feature-ladder:hindsight`.
+then `/plugin install model-router@feature-ladder`. The marketplace is still
+named `feature-ladder`; the plugin is `model-router`, so the install id is
+`model-router@feature-ladder`. An existing install of
+`feature-ladder@feature-ladder` is migrated by the marketplace's `renames`
+entry. To check the install,
+`/agents` should list the fourteen `model-router:*` agents, and `/mcp` should
+show `plugin:model-router:hindsight`.
 
 Optional, with a Rust toolchain ([rustup](https://rustup.rs)): build the audit
 hook as a native binary so the check before every Bash call doesn't start
 Python (about 185 ms down to 60 ms per call on Windows):
 
 ```sh
-bash ~/.claude/plugins/cache/feature-ladder/feature-ladder/<version>/hooks/scripts/build_guard.sh
+bash ~/.claude/plugins/cache/feature-ladder/model-router/<version>/hooks/scripts/build_guard.sh
 ```
 
 The binary (`hooks/guard-rs`, installed in `hooks/bin/`) is a port of
@@ -357,22 +364,13 @@ it.
 
 ### Claude app
 
-Add `claude-app/model-ladder-router/SKILL.md` as a skill on your account. At
-the start of a conversation it downloads `route.py`, `intake.py`, `brainstorm.py`,
-`pr_checkpoint.py`, `irreversible.py`, `with_secrets.py`, `verify.py`,
-`confidence.py`, `external_worker.py`, `session_budget.py`, `select_skills.py`,
-`skill-rules.json`, `resolve_bank.py`, `memory_gate.py`, `recall.py`, `codex_review.py`,
-`ladder_state.py` (the state helper the others import), `model_catalog.py`
-(the budget-level model table and prices), `session_summary.py` (the cost of
-every thread and the balances), `ledger.py` and
-`guard_irreversible.py` (the token ledger for external workers) and
-`worker-contract/SKILL.md` (the contract GLM workers get) from this repo,
-pinned to a release tag (currently `v1.23.0`), so the app and Claude Code
-always run identical logic. The app session needs code execution and network
-access to GitHub. `--no-bs` works there too: put it on a feature request and
-that feature's cards are built with `intake.py card --no-bs`, so the cheap tier
-runs on Silk Compute exactly as in Claude Code (see
-[`--no-bs`](#--no-bs-silk-compute-per-run)).
+The standalone skill `claude-app/model-ladder-router` is retired. The desktop
+app's Code tab installs the same plugin (`model-router@feature-ladder`,
+currently `v1.24.0`) and
+uses the same commands as Claude Code. In a session where the plugin's hooks
+do not run, `commands/feature.md` points to `references/no-hooks.md`: charge
+the session budget with `session_budget.py charge` before each spawn, and
+flush memory with `memory_gate.py flush` after each feature.
 
 ### Hindsight (memory)
 
@@ -402,15 +400,17 @@ To self-host with the cheapest-adequate model per operation:
 
 | Command | What it does |
 |---|---|
-| `/feature-ladder:feature <request> [--auto] [--no-merge] [--orchestrator fable\|opus] [--brainstorm] [--from-brainstorm [app-slug] [feature-id]] [--researcher] [--no-bs] [--second-opinion] [--escalate] [--ultra]` | Intake, questions, then one atomic run to a merged PR. With `--brainstorm`: the whole app is settled first, then built feature by feature; `--from-brainstorm` builds a concluded brainstorm's queue (or one feature of it) with no request text and no questions |
-| `/feature-ladder:scope <request>` | Intake alone; the next `feature` with the same text reuses it without asking |
-| `/feature-ladder:research <request>` | A short research brief, no build and no questions: what the feature wants from this codebase, a qualitative cost label per agent (never a number) and what to expect |
-| `/feature-ladder:wrap [--review] [--adversarial] [--second-opinion]` | End of session: optional reviews over the whole session's diff, then the memory flush |
-| `/feature-ladder:route <task or JSON>` | Dry-run the router: which rung, why |
-| `/feature-ladder:skills <task> [--list] [--scan]` | Dry-run skill selection; `--list` shows installed skills and broken rules; `--scan` rescans every installed skill into a catalog and reports what the rules miss |
-| `/feature-ladder:recall <query>` | One recall for this repo, only the facts about the topic |
-| `/feature-ladder:codex-review [--adversarial]` | A Codex review of any branch or uncommitted work, on demand |
-| `/feature-ladder:workers [glm \| jev \| claude \| check [--probe]]` | Where the cheap cards run, and a setup check |
+| `/model-router:feature <request> [--auto] [--no-merge] [--orchestrator fable\|opus] [--brainstorm] [--from-brainstorm [app-slug] [feature-id]] [--researcher] [--no-bs] [--second-opinion] [--escalate] [--ultra]` | Intake, questions, then one atomic run to a merged PR. With `--brainstorm`: the whole app is settled first, then built feature by feature; `--from-brainstorm` builds a concluded brainstorm's queue (or one feature of it) with no request text and no questions |
+| `/model-router:feature:nobs <request>` | The same run as `feature`, with the cheap tier on Silk Compute; replaces typing `--no-bs` |
+| `/model-router:brainstorm <request>` | Settle a whole app's details first, then build it feature by feature; replaces `--brainstorm` on `feature`. `/model-router:brainstorm --from <app-slug> [feature-id]` continues a concluded one |
+| `/model-router:scope <request>` | Intake alone; the next `feature` with the same text reuses it without asking |
+| `/model-router:research <request>` | A short research brief, no build and no questions: what the feature wants from this codebase, a qualitative cost label per agent (never a number) and what to expect |
+| `/model-router:wrap [--review] [--adversarial] [--second-opinion]` | End of session: optional reviews over the whole session's diff, then the memory flush |
+| `/model-router:route <task or JSON>` | Dry-run the router: which rung, why |
+| `/model-router:skills <task> [--list] [--scan]` | Dry-run skill selection; `--list` shows installed skills and broken rules; `--scan` rescans every installed skill into a catalog and reports what the rules miss |
+| `/model-router:recall <query>` | One recall for this repo, only the facts about the topic |
+| `/model-router:codex-review [--adversarial]` | A Codex review of any branch or uncommitted work, on demand |
+| `/model-router:workers [glm \| jev \| claude \| check [--probe]]` | Where the cheap cards run, and a setup check |
 
 Switches on `feature`: `--auto` asks nothing and takes the scout's values and
 the recommended options; `--no-merge` leaves the PR stack open;
@@ -419,6 +419,9 @@ without asking; `--brainstorm` settles the whole app before any feature is
 scoped (below); `--from-brainstorm` continues its queue; `--second-opinion` allows one Fable answer to one sharp question;
 `--escalate` allows the Fable debugging rungs; `--ultra` also allows the
 ultra-investigator. Reviews are not feature switches: they belong to `wrap`.
+The switches `--brainstorm`, `--from-brainstorm` and `--no-bs` on
+`/model-router:feature` still work as aliases of `/model-router:brainstorm`
+and `/model-router:feature:nobs`.
 
 **Brainstorm.** `--brainstorm` on `feature` is for a whole app, or a large
 piece of one. Before anything is narrowed into features, the scout fills an
@@ -451,7 +454,7 @@ written in the background outside the 12-per-session cap and tagged
 implementer now (every feature, or the first only), or not now. "Now" runs
 exactly what `--from-brainstorm` runs. Each feature then runs as a normal atomic feature without
 asking again, and its cards carry only the details that feature covers. The
-session subagent budget still stops the queue; `/feature-ladder:feature
+session subagent budget still stops the queue; `/model-router:feature
 --from-brainstorm [app-slug] [feature-id]` continues it at any time, with no
 request text and no questions (the readable sheet prints the exact command),
 and builds a plan-only sheet too. Later features of the same app, even plain
@@ -461,7 +464,7 @@ screens, deploys...; the stack, layout and tests always) on their `Memory:`
 line, on top of its usual five facts. It adds no agent beyond the Sonnet
 scout: no Opus, no Fable.
 
-**Researcher.** `/feature-ladder:research` (or `--researcher` on `feature`) reuses
+**Researcher.** `/model-router:research` (or `--researcher` on `feature`) reuses
 the intake scan, the scout's proposal, the router and the skill selector, and
 writes `.feature-ladder/intake/<slug>-brief.md`: what the feature touches
 (files, tests, secret names, outside-repo steps, open decisions), a
@@ -512,6 +515,15 @@ request text reuses the brief.
    `pr_checkpoint.py finish` opens the PR, labels the stack and merges every
    entry into your base branch.
 
+The coordinator can also write the plan to a file and run `run_cards.py run
+--plan <file>` once: the script runs each card's worker, then `verify.py`,
+re-dispatches a failed card once, and prints one JSON summary (exit 0 when
+every card is accepted, 1 when a card failed, 2 for a bad plan, 4 when the
+session budget is spent), so the coordinator model does not wait on each
+worker. `intake.py go "<request>" --fields '<json>'` chains scan, recall,
+decide, apply and card in one call and returns either the card (`fast:
+true`) or the questions to ask.
+
 Throughout, nothing stops for you. Non-critical choices are decided and
 listed under Assumptions. A **critical decision** is decided with the
 recommended option and parked in a draft PR that explains how to switch.
@@ -535,7 +547,7 @@ recommended option and parked in a draft PR that explains how to switch.
 | F-High | `deep-verifier` | Fable 5.2 / high | Only with `--escalate` |
 | F-Extra | `architect-escalation` | Fable 5.2 / xhigh | Only with `--escalate` |
 | F-Ultra | `ultra-investigator` | Fable 5.2 / max | Only with `--ultra` |
-| X | `codex-reviewer` | Haiku / low driving **OpenAI Codex** | Only at `/feature-ladder:wrap --review`, once per session |
+| X | `codex-reviewer` | Haiku / low driving **OpenAI Codex** | Only at `/model-router:wrap --review`, once per session |
 
 ### Deterministic model routing
 
@@ -571,11 +583,16 @@ again; `session_budget.py set --size L` raises it mid-session.
 
 **Feature** (from the score):
 
-| Size | Score | Workers | Coordinator turns |
-|---|---|---|---|
-| S | 0–9 | 1 | ~12 |
-| M | 10–19 | 1, or 2 for two independent file sets | ~20 |
-| L | 20+ | up to 4 | ~24 (hard cap at every size) |
+| Size | Score | Workers | Worker turns | Coordinator turns |
+|---|---|---|---|---|
+| S | 0–9 | 1 | 30 | 12 |
+| M | 10–19 | 1, or 2 for two independent file sets | 30 | 20 |
+| L | 20+ | up to 4 | 40 | 24 |
+
+Worker turn caps follow the feature's size: `max_turns` in the card's route
+and `--max-turns` on the runner command; the coordinator's cap is
+`budget.coordinator_turns` (hard cap at every size). A worker stopped at its
+cap returns `partial`.
 
 Every size: at most one mechanic, a design step only on a hard flag, no Codex,
 no scribe, no check-runner, and no Fable rung but the integrator (once, after
@@ -604,7 +621,7 @@ Anthropic-compatible API that `claude -p` speaks, so it is the one external
 account the plugin needs. Treat `OPENROUTER_API_KEY` as a requirement rather
 than an option: set it in the environment or in Google Secret Manager before
 the first run, keep a few dollars of credit on it, and confirm with
-`/feature-ladder:workers check --probe`. The fallback to Claude exists so a
+`/model-router:workers check --probe`. The fallback to Claude exists so a
 run never fails for lack of a key, not so you can skip it.
 
 **Other providers.** In the Claude app, which only needs a chat endpoint for
@@ -624,12 +641,18 @@ feature's saved recall (only the facts that bear on the card, the same ones
 template on the card itself instead of only in the system prompt. A
 coordinator's own `Memory:` line is kept as written. The prepared card and
 what was added are stored in `.feature-ladder/evidence/<id>-external.json`.
+The child session starts with `--strict-mcp-config`, the card's own MCP
+config and `--disable-slash-commands`, so it loads none of the user's MCP
+servers and no skill listing. `openrouter.setting_sources` in
+`providers.json` optionally narrows the settings sources (off by default,
+because the user's settings enable this plugin's hooks). The plugin's own
+agents carry a `tools:` allowlist with no MCP tools.
 
 | Setting | Cheap cards run on |
 |---|---|
-| `/feature-ladder:workers glm` (default) | the budget level's models (below) |
-| `/feature-ladder:workers jev` | `typesafe/jev-router` (picks a model and effort per request; variable price) |
-| `/feature-ladder:workers claude` | Haiku / Sonnet-medium subagents |
+| `/model-router:workers glm` (default) | the budget level's models (below) |
+| `/model-router:workers jev` | `typesafe/jev-router` (picks a model and effort per request; variable price) |
+| `/model-router:workers claude` | Haiku / Sonnet-medium subagents |
 
 T1 evidence cards (`provider: inkling`) run on Thinking Machines' Inkling
 family with read-only tools: no edits, web pages through WebFetch where the
@@ -747,7 +770,7 @@ its Anthropic-compatible endpoint.
 
 ### `--no-bs`: Silk Compute, per run
 
-`/feature-ladder:feature <request> --no-bs` moves the cheap tier, for that run
+`/model-router:feature <request> --no-bs` moves the cheap tier, for that run
 only, to [Silk Compute](https://silkcompute.com/docs/claude-code): an
 Anthropic-compatible endpoint serving abliterated open-weight models, billed to
 your Silk balance. Nothing saved turns it on; without the switch every card
@@ -769,7 +792,7 @@ any work (Silk's 429 `rate_limited`, 503 `under_capacity`, or a 429
 covers the whole account, so the same model is retried first); when both are
 busy the card runs on its Claude rung. The key is `SILK_API_KEY` from the
 environment, the repo's `.env` (git-ignored), `~/.claude/feature-ladder/.env`, or
-Google Secret Manager, in that order; `/feature-ladder:workers check --no-bs --probe` shows
+Google Secret Manager, in that order; `/model-router:workers check --no-bs --probe` shows
 the balance and probes every model. Cost per card is the approximate drop in Silk's
 `/v1/balance` (cards running together share one balance; a top-up mid-run makes
 it unknown). A `"silk"` block in `providers.json` can change a tier's model.
@@ -903,8 +926,8 @@ same gate. `confidence.py score "<text>"` shows the lexicon's view of a line.
 
 `--auto` asks nothing and takes the scout's values and recommended options
 (the orchestrator is then GLM 5.3 unless `--orchestrator` says otherwise).
-`/feature-ladder:scope` runs intake alone and saves it; the next
-`/feature-ladder:feature` with the same request text reuses it without asking.
+`/model-router:scope` runs intake alone and saves it; the next
+`/model-router:feature` with the same request text reuses it without asking.
 
 ---
 
@@ -949,9 +972,11 @@ repeatable and auditable.
    `skill-rules.json`.
 3. It returns at most `max_skills` skills (default 3) within a character
    budget of skill text: `max_chars_by_role` per router role (shipped
-   defaults: mechanic 0, evidence collector 12,000, implementer 20,000
-   (enough for the debugging and test-first skills together), senior
-   implementer and domain experts 30,000), else `max_chars` (default 20,000). Anything cut is
+   defaults: mechanic 0, implementer and evidence collector 6,000, senior
+   implementer and domain experts 30,000), else `max_chars` (default 20,000).
+   The top skill is always given: when it is larger than the budget it is cut
+   at a heading boundary, with a line naming the full file, instead of being
+   dropped. Anything cut is
    reported, never silently included.
 4. `--inject --out .feature-ladder/cards/<task>-skills.md` writes those
    skills' text to a file only the worker reads, and prints the exact skill
@@ -961,7 +986,7 @@ repeatable and auditable.
 
 ### Rescan
 
-`select_skills.py --scan` (or `/feature-ladder:skills --scan`) walks every
+`select_skills.py --scan` (or `/model-router:skills --scan`) walks every
 installed skill and writes `~/.claude/feature-ladder/skill-catalog.json`: one
 record per SKILL.md with its names (a plugin's skills answer to both the
 marketplace key and the manifest name, `data-agent-kit:` and `dak:`), source,
@@ -994,10 +1019,16 @@ removed: none of those skills is installed any more. Rules that name skills
 you don't have are simply skipped; `--list` and `--scan` show which ones
 those are.
 
+`mcp_rules` in `skill-rules.json` pick a card's MCP servers by the same
+conditions as the skill rules (the shipped rules select `context7` for a new
+dependency or library keywords, and `playwright` for UI files), at most
+`max_mcp` (2) and none by default. `intake.py card` writes them to
+`.feature-ladder/cards/<id>-mcp.json`.
+
 ```
-/feature-ladder:skills Fix the crash when the S3 upload times out     # dry run
-/feature-ladder:skills --list                                          # what it sees, broken rules
-/feature-ladder:skills --scan                                          # rescan into the catalog, coverage report
+/model-router:skills Fix the crash when the S3 upload times out     # dry run
+/model-router:skills --list                                          # what it sees, broken rules
+/model-router:skills --scan                                          # rescan into the catalog, coverage report
 python3 select_skills.py '{"role":"implementer","kind":"code","paths":["src/Form.tsx"],"text":"Fix crash on empty submit"}'
 ```
 
@@ -1006,7 +1037,7 @@ python3 select_skills.py '{"role":"implementer","kind":"code","paths":["src/Form
 ## Hindsight memory, tightly controlled
 
 Memory is on in every mode (feature runs, `--brainstorm`, `--researcher`,
-`--no-bs`, `/feature-ladder:research`, `/feature-ladder:recall`, GLM and Silk
+`--no-bs`, `/model-router:research`, `/model-router:recall`, GLM and Silk
 cards, the Claude app), with no model in the loop:
 
 - **The right bank:** one bank per repository, found deterministically (a
@@ -1044,7 +1075,7 @@ cards, the Claude app), with no model in the loop:
 - **Written verbatim, whenever a session ends:** the SessionEnd and
   SessionStart hooks run `memory_gate.py flush` detached (never during a run,
   never from a GLM child, not again for 10 minutes after a failure), and
-  `/feature-ladder:wrap` runs it in the foreground. It writes the queue
+  `/model-router:wrap` runs it in the foreground. It writes the queue
   straight to the bank over MCP. No scribe agent, no rewording: new banks
   are set to Hindsight's `verbatim` extraction mode (for a bank made by an
   earlier version, run `resolve_bank.py --configure` once). At most 12
@@ -1056,7 +1087,7 @@ cards, the Claude app), with no model in the loop:
 ## Reviews and memory, once per session
 
 A different model family catches different mistakes, but paying for it on
-every small feature is what burned the budget. `/feature-ladder:wrap` is the
+every small feature is what burned the budget. `/model-router:wrap` is the
 end-of-session step: it flushes the memory queue, prints the session summary
 (the cost of every thread, the OpenRouter balance, the Hindsight status) and
 the ledger, and closes the session budget. Reviews run only there, once, over the whole session's
@@ -1074,10 +1105,10 @@ diff, and only when asked:
   open point.
 - **Report, don't loop:** findings are listed with their repro commands and a
   verification card; each confirmed bug becomes its own
-  `/feature-ladder:feature` request. No fix rounds, no re-review.
+  `/model-router:feature` request. No fix rounds, no re-review.
 
 Records are saved to `.feature-ladder/reviews/`. On demand, for any branch or
-uncommitted work: `/feature-ladder:codex-review [--adversarial]`.
+uncommitted work: `/model-router:codex-review [--adversarial]`.
 
 ---
 
@@ -1089,7 +1120,7 @@ transcript, sums input, cache-read, cache-write and output tokens, parses the
 rung, model, effort and task id from its Task Card, and appends one line to
 `.feature-ladder/runs/<slug>/usage.jsonl`. `ledger.py report` prints a table
 by rung and model. The coordinator pastes it into `FEATURE-REPORT.md` at
-acceptance, and `/feature-ladder:feature` prints the complete table after the
+acceptance, and `/model-router:feature` prints the complete table after the
 coordinator has finished, so the coordinator's own cost is included. The
 ledger is what the router bands, skill budgets and rung choices get tuned
 against; without it those are guesses.
@@ -1098,8 +1129,8 @@ against; without it those are guesses.
 
 `session_summary.py` (no model) prints one row per thread: this conversation,
 each orchestrator, every worker card, design and integration step, with its
-model, where it was billed and what it cost. `/feature-ladder:feature` prints
-it for the run it just finished (`--slug`), and `/feature-ladder:wrap` prints
+model, where it was billed and what it cost. `/model-router:feature` prints
+it for the run it just finished (`--slug`), and `/model-router:wrap` prints
 it for the whole session before closing it.
 
 - **OpenRouter threads** show the thread's tokens at the model's listed
@@ -1118,6 +1149,14 @@ it for the whole session before closing it.
   shows what its API does tell (the key works, this repository's bank, how
   many memories it holds, how many this session wrote) and says that the
   prepaid credit balance is on Hindsight Cloud's Billing page.
+- **`Ctx/turn`**, **`Write %`** and **`Budget`** per thread: cache-read
+  tokens per turn, the cache-write share, and the turns used against the
+  size's turn budget.
+- **Weighted tokens**: one line per feature, weighting input ×1, cache read
+  ×0.1, cache write ×1.25 and output ×5.
+- **First-pass acceptance** per score band, read from
+  `.feature-ladder/evidence/history.jsonl`, which
+  `verify.py run --score N --size S|M|L` appends to.
 
 ### Benchmark
 
@@ -1158,20 +1197,12 @@ here is stdlib Python; nothing calls a model.
 
 ## Claude Code vs Claude app
 
-| | Claude Code plugin | Claude app skill |
-|---|---|---|
-| Deterministic routing (`route.py`) | ✅ | ✅ same script |
-| Deterministic skill selection (`select_skills.py`) | ✅ | ✅ same script, same rules |
-| Intake (ask once, up front) | ✅ scoper agent + question cards | ✅ same script; questions asked in chat |
-| Brainstorm (`--brainstorm`: the whole app settled before features) | ✅ scoper in brainstorm mode + `brainstorm.py` | ✅ same script; the conversation is the scout |
-| Confidence surface (recall -> sentiment -> proceed / reshard) | ✅ `confidence.py` | ✅ same script |
-| Session subagent budget | ✅ enforced by a spawn hook | ✅ `session_budget.py charge` before each subagent |
-| GLM tier through OpenRouter | ✅ | ✅ when the Claude CLI and a key are on that machine |
-| Hindsight memory | ✅ plugin MCP server, per-repo bank via hooks | ✅ if a Hindsight connector is added; per-repo bank via the same resolver |
-| Memory gate (scoped recall, gated writes) | ✅ enforced by the Hindsight hook | ✅ same script, run by the skill |
-| Branches, checkpoint PRs, merge into the base with `review: pending` | ✅ plus audit hook | ✅ only when the work is a git repo with `gh` |
-| Codex review at end of session | ✅ via your local Codex CLI | ✅ when the Codex CLI is signed in there |
-| Token ledger per rung | ✅ `SubagentStop` hook, table in the report | — (no hooks in the app) |
+The same plugin serves both: the desktop app's Code tab installs
+`model-router@feature-ladder` and runs the same commands as Claude Code.
+What differs without the plugin's hooks: the session budget is charged by
+running `session_budget.py charge` before each spawn, and memory is flushed
+with `memory_gate.py flush` after each feature, instead of both happening
+automatically.
 
 ---
 
@@ -1186,8 +1217,9 @@ plugins/feature-ladder/
   .claude-plugin/plugin.json
   .mcp.json                            Hindsight HTTP MCP server (env-driven)
   agents/                              14 agents (13 rungs + scoper)
-  commands/                            feature, wrap, scope, route, skills, recall, codex-review, workers
-  skills/orchestration-ladder/         protocol + handoff contracts + pr_checkpoint.py, irreversible.py, confidence.py, with_secrets.py, verify.py, session_budget.py, external_worker.py, external_coordinator.py, openclaude_runner.py, model_catalog.py (budget levels, prices, balance), session_summary.py, ladder_state.py (one state folder, atomic writes, lock)
+  commands/                            feature (plus feature/nobs), brainstorm, wrap, scope, route, skills, recall, codex-review, workers
+  references/                          prompt text read on demand; commands/feature.md, agents/coordinator.md and skills/orchestration-ladder/SKILL.md are cores of at most 8,192 bytes, enforced by tests/test_prompt_layout.py
+  skills/orchestration-ladder/         protocol + handoff contracts + pr_checkpoint.py, irreversible.py, confidence.py, with_secrets.py, verify.py, session_budget.py, external_worker.py, external_coordinator.py, openclaude_runner.py, model_catalog.py (budget levels, prices, balance), session_summary.py, ladder_state.py (one state folder, atomic writes, lock), run_cards.py (runs a plan's cards and prints one JSON summary), quiet.py (one line for a passing check)
   skills/complexity-router/            route.py + intake.py + brief.py + brainstorm.py
   skills/skill-selector/               select_skills.py + skill-rules.json
   skills/worker-contract/              the short contract every worker preloads instead of the full protocol
@@ -1198,7 +1230,7 @@ plugins/feature-ladder/
   tests/                               unittest suite; fixtures/ holds the golden corpora
   hooks/                               bank resolution and memory gate, session budget and spawn rules, retain gate, token ledger, outside-repo audit log
   hindsight/                           self-host env, start script, round-trip test
-claude-app/model-ladder-router/        the Claude app skill
+claude-app/model-ladder-router/        retirement notice for the old Claude app skill
 ```
 
 Run the whole suite with
@@ -1252,17 +1284,18 @@ Run the whole suite with
 
 | Version | What changed |
 |---|---|
+| **v1.24.0** | The plugin's command namespace is `model-router`, with new `feature:nobs` and `brainstorm` commands (`--no-bs`, `--brainstorm` and `--from-brainstorm` on `feature` still work as aliases). Leaner workers: per-card MCP servers picked by `mcp_rules` in `skill-rules.json` (at most 2, default none), an external worker's child session loads none of the user's MCP servers and no skill listing, the skill budget for implementers and evidence collectors is 6,000 characters (the top skill is cut at a heading boundary instead of dropped), and turn caps follow the feature's size. New `run_cards.py` (one command runs a whole plan of cards, then verify, and prints one JSON summary), `intake.py go` (scan, recall, decide, apply and card in one call) and `quiet.py` (one line for a passing check, the last 40 lines for a failure). Prompt cores of at most 8 KB. New session-summary columns: `Ctx/turn`, `Write %`, `Budget`, a weighted-tokens line per feature and first-pass acceptance per score band. |
 | **v1.23.0** | Recall on every card, budget levels, and a summary that prices every thread. A card with no `Memory:` line now gets the filtered Hindsight recall on every path, not only the OpenRouter worker: a Claude rung dispatched by the GLM orchestrator, an OpenClaude fanout, and the lead of an OpenClaude team (which copies the facts onto its cards); with no saved recall the runner recalls once through `recall.py`, and a card with no memory says why. New `model_catalog.py`: a `budget` level (`low`, `standard`, `high`) picks the best model each rung can afford, a named model still wins, and a card whose model OpenRouter no longer serves moves to the next-best one. At `standard` the T1 evidence collector moves from Inkling to Inkling 2 Small (same pass rate on the benchmark at about a fifth of the cost); `high` keeps Inkling. New `session_summary.py`, printed by `feature` and `wrap`: one row per thread with what it cost, the OpenRouter balance, and the Hindsight status. New `ladder_bench.py`: five fixed cards through the real worker path. `--brainstorm` runs an `unconventional-thinking` pass on every open detail and asks its one alternative last, labelled, never as the recommendation. Fixed: the coordinator's own cost share counted OpenClaude cards as its own; three memory tests read a Hindsight key saved in the Windows user environment. |
-| v1.22.0 | GLM 5.3 coordinates. The orchestrator question offers GLM 5.3 (the full model, `z-ai/glm-5.3`, through OpenRouter) or Fable 5.2, and GLM 5.3 is the answer when nothing is picked; Opus 5.5 xhigh stays as `--orchestrator opus`, takes GLM's place in the question when OpenRouter is not set up, and is the automatic fallback when OpenRouter refuses. New `external_coordinator.py`: `run` starts the coordinator as a child `claude -p` on OpenRouter with no Agent tool (hooks and scripts as before), `dispatch` runs the Claude rungs it routes to on your own Claude sign-in under the same budget and spawn rules, `check --probe` checks the setup. T1, the evidence collector, runs on Thinking Machines' Inkling (`thinkingmachines/inkling`) through OpenRouter (router provider `inkling`, read-only tools, web through WebFetch or `curl`), Haiku medium when OpenRouter is off; `--researcher` and `/feature-ladder:research` use it. The Claude app keeps Opus or Fable for its own coordination (`intake.py decide --app`) and gets Inkling for T1. New `openclaude_runner.py`: Claude starts many OpenRouter agents at once through OpenClaude (`oc`): `fanout` runs several cards in parallel, one OpenClaude agent each, and `team` gives a GLM 5.3 lead an Agent tool whose agents are routed to their own OpenRouter models, both under the session budget (a PreToolUse hook gates the team) |
-| v1.21.0 | From brainstorm to feature, with the architecture in memory. `--brainstorm` asks as many questions as it takes: no cap on the first round (it was 40), the sheet's 30 details are a floor the scout adds to, and follow-up rounds (`brainstorm.py followup`, `refine`; at most three, all before anything is built) settle details still open and the ones your answers called for. `brainstorm.py remember` stores the settled architecture in Hindsight as one `` `arch:<detail>` `` decision per detail, outside the per-session cap and tagged `architecture`, before the first feature runs. `recall.py` and `confidence.select_relevant` give each later feature the architecture decisions in its area (up to four, newest per detail, apart from the five usual facts), so the relevance filter no longer drops them for requests that share no word with them. A defined app ends with one hand-off question (it replaces the up-front "what to build" question): implement every feature now, the first only, or not now; "now" takes the same path as `/feature-ladder:feature --from-brainstorm [app-slug] [feature-id]`, which (also in the app skill) builds a concluded brainstorm's queue with no request text and no questions; `brainstorm.py next --app/--feature/--build` is the hand-off. `memory_gate.py flush --emit` now prints the exact `retain_calls` for the app's connector. Fix: a memory naming a file in a dot-folder that exists (`.github/workflows/ci.yml`, `.claude/...`) was dropped as stale by v1.20.0's recall filter. |
-| v1.20.0 | Hindsight in every mode, and only relevant facts. `recall.py` is the one read for feature runs, `--brainstorm` (the scout now recalls), `--researcher`, `/feature-ladder:research`, `/feature-ladder:recall` and the app: it recalls once (the coordinator reuses the scout's), keeps only facts that name the work's files or two distinctive words of the request, drops duplicates and memories whose paths are gone, and prints at most five as the `Memory:` line, so no model reads the raw recall. Recall uses `tags_match: any_strict` (plain `all` also returned every untagged memory in the bank) over `project:<repo>` and `project:<folder>`, so clones in differently named folders share memory. `confidence.py` counts only relevant memories, and GLM cards no longer get unrelated memories as filler or Hindsight tools. The key is read from the environment, `.env` files or the Windows user variables, and session start says plainly when memory is off; a cached "no bank yet" is re-checked. Queued memories are written by a detached script when a session ends or starts (never during a run), not only at `wrap`. Another Hindsight server of yours is left alone outside a run. |
+| v1.22.0 | GLM 5.3 coordinates. The orchestrator question offers GLM 5.3 (the full model, `z-ai/glm-5.3`, through OpenRouter) or Fable 5.2, and GLM 5.3 is the answer when nothing is picked; Opus 5.5 xhigh stays as `--orchestrator opus`, takes GLM's place in the question when OpenRouter is not set up, and is the automatic fallback when OpenRouter refuses. New `external_coordinator.py`: `run` starts the coordinator as a child `claude -p` on OpenRouter with no Agent tool (hooks and scripts as before), `dispatch` runs the Claude rungs it routes to on your own Claude sign-in under the same budget and spawn rules, `check --probe` checks the setup. T1, the evidence collector, runs on Thinking Machines' Inkling (`thinkingmachines/inkling`) through OpenRouter (router provider `inkling`, read-only tools, web through WebFetch or `curl`), Haiku medium when OpenRouter is off; `--researcher` and `/model-router:research` use it. The Claude app keeps Opus or Fable for its own coordination (`intake.py decide --app`) and gets Inkling for T1. New `openclaude_runner.py`: Claude starts many OpenRouter agents at once through OpenClaude (`oc`): `fanout` runs several cards in parallel, one OpenClaude agent each, and `team` gives a GLM 5.3 lead an Agent tool whose agents are routed to their own OpenRouter models, both under the session budget (a PreToolUse hook gates the team) |
+| v1.21.0 | From brainstorm to feature, with the architecture in memory. `--brainstorm` asks as many questions as it takes: no cap on the first round (it was 40), the sheet's 30 details are a floor the scout adds to, and follow-up rounds (`brainstorm.py followup`, `refine`; at most three, all before anything is built) settle details still open and the ones your answers called for. `brainstorm.py remember` stores the settled architecture in Hindsight as one `` `arch:<detail>` `` decision per detail, outside the per-session cap and tagged `architecture`, before the first feature runs. `recall.py` and `confidence.select_relevant` give each later feature the architecture decisions in its area (up to four, newest per detail, apart from the five usual facts), so the relevance filter no longer drops them for requests that share no word with them. A defined app ends with one hand-off question (it replaces the up-front "what to build" question): implement every feature now, the first only, or not now; "now" takes the same path as `/model-router:feature --from-brainstorm [app-slug] [feature-id]`, which (also in the app skill) builds a concluded brainstorm's queue with no request text and no questions; `brainstorm.py next --app/--feature/--build` is the hand-off. `memory_gate.py flush --emit` now prints the exact `retain_calls` for the app's connector. Fix: a memory naming a file in a dot-folder that exists (`.github/workflows/ci.yml`, `.claude/...`) was dropped as stale by v1.20.0's recall filter. |
+| v1.20.0 | Hindsight in every mode, and only relevant facts. `recall.py` is the one read for feature runs, `--brainstorm` (the scout now recalls), `--researcher`, `/model-router:research`, `/model-router:recall` and the app: it recalls once (the coordinator reuses the scout's), keeps only facts that name the work's files or two distinctive words of the request, drops duplicates and memories whose paths are gone, and prints at most five as the `Memory:` line, so no model reads the raw recall. Recall uses `tags_match: any_strict` (plain `all` also returned every untagged memory in the bank) over `project:<repo>` and `project:<folder>`, so clones in differently named folders share memory. `confidence.py` counts only relevant memories, and GLM cards no longer get unrelated memories as filler or Hindsight tools. The key is read from the environment, `.env` files or the Windows user variables, and session start says plainly when memory is off; a cached "no bank yet" is re-checked. Queued memories are written by a detached script when a session ends or starts (never during a run), not only at `wrap`. Another Hindsight server of yours is left alone outside a run. |
 | v1.19.0 | `--brainstorm` on `feature` and in the app skill: every application and architecture detail of the whole app (30 on the sheet, plus any the scout adds) is settled at the very front in one round of questions, then the app is split into a feature queue in build order and each feature runs as a normal atomic run with only its own details on its cards. `brainstorm.py` (scan, decide, apply, features, next, done, context) costs no model tokens; the phase adds no agent beyond the Sonnet scout, and the session subagent budget still stops the queue. Also: a recall the hook later refuses no longer uses up one of the run's three (`memory_gate.commit_recall`), and `abort` frees the run's saved intake for reuse. Optional Rust build of the outside-repo audit hook (`hooks/guard-rs`, `build_guard.sh`): same decisions and `run.json` bytes as the Python hook, about 185 ms down to 60 ms per Bash call on Windows, and it hands every call back to Python once the Python reference changes |
 | v1.18.0 | `--no-bs`: for one run, the cheap tier runs on [Silk Compute](https://silkcompute.com/docs/claude-code)'s open-weight models, each on a tier it can handle (DeepSeek V4.1 Flash 1017 Fast for mechanic cards, DeepSeek V4.1 Flash 1017 for implementer cards up to score 6, Kimi K3.1 Pro for implementer/medium 7-14; T3 and up stay on Claude), with a busy-model fallback, the key from `SILK_API_KEY`, a `.env` or Secret Manager, and cost from the Silk balance. Never a saved setting. The Claude app skill has the switch too: `intake.py card --no-bs` routes the card and prints a runner command that carries `--no-bs`, and `external_worker.py run --no-bs` runs it on Silk without a `run.json`. The research brief labels the Silk models with `brief.py build --no-bs` |
-| v1.17.0 | A review of every script, fixed test-first. **Sessions:** `/feature-ladder:wrap` loads again (its frontmatter was invalid YAML, and the guard test skipped values starting with `[`); `finish` and `abort` return to the base branch, so the second feature of a session lands on it instead of on the first feature's branch; `start` refuses over an active run; wrap reviews from `session_base_sha`. **Secrets:** the audit log redacts secret values before storing them, the deny rule's bypasses (`NAME_API_KEY=...`, quoted `.env`, `printenv NAME`) and false positives (`.env.example`, `--set-secrets=`) are closed, `hindsight.env` is ignored wherever it sits, and `git add -A` no longer sweeps `.env`/`.pem` files into a commit. **Environments:** a Firebase project like `backstage-prod` or `latest-app` is production, not non-production. **State:** one `ladder_state.py` gives every script and hook the same state folder (the main checkout, also from a linked worktree), atomic writes and a lock; an unreadable `session.json` denies spawns instead of meaning "no budget", parallel spawns cannot overspend, a retry with the same slug starts clean, a second window does not reset a running feature's budget, and agents from outside the ladder are not charged outside a run. **Memory:** a bank is created by the first memory write, not by opening a session, and stores facts verbatim (`resolve_bank.py --configure` for older banks); a write is recorded only after it happened; lines over the 12-per-session cap stay queued; recall leaves out Hindsight's `observation` copies and is not rewritten when it already carries the printed arguments. **Ledger:** usage is counted once per API message (it was 1.5-5x too high) and only for the run's own subagents. **Windows:** checks run in Git Bash, timeouts stop the whole process tree, output cannot crash on a cp1252 console, `.cmd` shims work, and the hook launcher starts Python once (a Bash-call hook went from about 650 ms to 350 ms). **Routing:** the implementer's skill budget fits the debugging and test-first skills together (20,000 characters); recommended intake options land in the router's own bucket; the design question is reachable; keyword matching sees plurals and derived forms; an intake is used up when a run starts from it and stale ones are skipped; a scan makes 6 git calls, not 18. **Other:** Codex review enforces its timeout and its guard sees deleted and renamed files; a failed external worker returns a failing exit code and gives its budget slot back; README and LICENSE copies are checked for equality; the fixture generators moved to `scripts/fixtures/` with `--check`; CI has a time limit and cancels superseded runs |
+| v1.17.0 | A review of every script, fixed test-first. **Sessions:** `/model-router:wrap` loads again (its frontmatter was invalid YAML, and the guard test skipped values starting with `[`); `finish` and `abort` return to the base branch, so the second feature of a session lands on it instead of on the first feature's branch; `start` refuses over an active run; wrap reviews from `session_base_sha`. **Secrets:** the audit log redacts secret values before storing them, the deny rule's bypasses (`NAME_API_KEY=...`, quoted `.env`, `printenv NAME`) and false positives (`.env.example`, `--set-secrets=`) are closed, `hindsight.env` is ignored wherever it sits, and `git add -A` no longer sweeps `.env`/`.pem` files into a commit. **Environments:** a Firebase project like `backstage-prod` or `latest-app` is production, not non-production. **State:** one `ladder_state.py` gives every script and hook the same state folder (the main checkout, also from a linked worktree), atomic writes and a lock; an unreadable `session.json` denies spawns instead of meaning "no budget", parallel spawns cannot overspend, a retry with the same slug starts clean, a second window does not reset a running feature's budget, and agents from outside the ladder are not charged outside a run. **Memory:** a bank is created by the first memory write, not by opening a session, and stores facts verbatim (`resolve_bank.py --configure` for older banks); a write is recorded only after it happened; lines over the 12-per-session cap stay queued; recall leaves out Hindsight's `observation` copies and is not rewritten when it already carries the printed arguments. **Ledger:** usage is counted once per API message (it was 1.5-5x too high) and only for the run's own subagents. **Windows:** checks run in Git Bash, timeouts stop the whole process tree, output cannot crash on a cp1252 console, `.cmd` shims work, and the hook launcher starts Python once (a Bash-call hook went from about 650 ms to 350 ms). **Routing:** the implementer's skill budget fits the debugging and test-first skills together (20,000 characters); recommended intake options land in the router's own bucket; the design question is reachable; keyword matching sees plurals and derived forms; an intake is used up when a run starts from it and stale ones are skipped; a scan makes 6 git calls, not 18. **Other:** Codex review enforces its timeout and its guard sees deleted and renamed files; a failed external worker returns a failing exit code and gives its budget slot back; README and LICENSE copies are checked for equality; the fixture generators moved to `scripts/fixtures/` with `--check`; CI has a time limit and cancels superseded runs |
 | v1.16.0 | The orchestrator is your pick, asked up front once per session: Opus 5.5 xhigh or Fable 5.2 runs the coordinator (`--orchestrator fable\|opus` answers in advance; a hook denies a Fable coordinator you did not pick). `select_skills.py --scan` rescans every installed skill into a deterministic catalog with a coverage report; multi-line descriptions and plugin manifest names (`dak:`) are read correctly; the shipped rules were refreshed against the rescan (22 rules for skills that are gone removed, 3 retargeted, 20 added) |
-| v1.15.2 | The `orchestration-ladder` skill and the `/feature-ladder:feature` command have valid frontmatter again: both descriptions held an unquoted `review: pending`, which is invalid YAML, so a strict parser rejected the whole block and the skill was dropped; both are quoted, and `test_skill_frontmatter.py` now checks every skill, agent and command for the same mistake |
+| v1.15.2 | The `orchestration-ladder` skill and the `/model-router:feature` command have valid frontmatter again: both descriptions held an unquoted `review: pending`, which is invalid YAML, so a strict parser rejected the whole block and the skill was dropped; both are quoted, and `test_skill_frontmatter.py` now checks every skill, agent and command for the same mistake |
 | v1.15.1 | Windows CI: the research-brief round-trip test compares resolved paths, so an 8.3 short temp path (`RUNNER~1`) no longer fails it; README gains an At a glance section |
-| v1.15.0 | `--researcher` switch and `/feature-ladder:research`: a brief of what a feature wants from the codebase, qualitative per-agent cost labels (never a number) and what to expect; the Fable integrator has coding tools and returns an Evidence Packet; the Jev confidence scorer gets an indexed contract, lexicon-scale anchors, per-fact fallback and an injectable transport with recorded fixtures |
+| v1.15.0 | `--researcher` switch and `/model-router:research`: a brief of what a feature wants from the codebase, qualitative per-agent cost labels (never a number) and what to expect; the Fable integrator has coding tools and returns an Evidence Packet; the Jev confidence scorer gets an indexed contract, lexicon-scale anchors, per-fact fallback and an injectable transport with recorded fixtures |
 | v1.14.0 | PR queue-cleanup reference corpus: 8 stale-PR, review-thread, reopen and salvage cases with a fixed decision vocabulary, 6 of them asserted against `pr_checkpoint.py`'s merge path |
 | v1.13.0 | `finish` merges every stack entry into the original base and retargets stacked PRs; the integrator's diff includes uncommitted, untracked and earlier-checkpoint work; `confidence.py` decodes MCP recall envelopes so each memory keeps its tag; README rewritten around requirements and evidence |
 | v1.12.0 | OpenRouter cards carry `Memory:`, `Bounds:` and the output contract; deterministic evidence corpora, SBOM/SARIF with a CI check, CI failure logs, harness matrix; OpenRouter documented as a requirement |

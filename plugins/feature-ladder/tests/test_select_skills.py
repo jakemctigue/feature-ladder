@@ -57,7 +57,7 @@ class Isolation(unittest.TestCase):
             self.assertEqual(code, 0, err)
             names = [l.strip() for l in out.split("Resolvable skills")[1].split("Rule problems")[0].splitlines()[1:]]
             self.assertIn("demo", names)
-            self.assertEqual([n for n in names if n != "demo" and not n.startswith("feature-ladder:")], [])
+            self.assertEqual([n for n in names if n != "demo" and not n.startswith("model-router:")], [])
             rule_files = out.splitlines()[0]
             self.assertIn(str(root / ".feature-ladder" / "skill-rules.json"), rule_files)
             self.assertEqual(rule_files.count("skill-rules.json"), 2)  # shipped + this project's

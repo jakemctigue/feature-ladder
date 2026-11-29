@@ -256,7 +256,7 @@ class SpawnHook(unittest.TestCase):
 
     def spawn(self, agent, model=None):
         payload = {"tool_name": "Agent", "cwd": str(self.root),
-                   "tool_input": {"subagent_type": f"feature-ladder:{agent}", "model": model, "prompt": "x"}}
+                   "tool_input": {"subagent_type": f"model-router:{agent}", "model": model, "prompt": "x"}}
         r = subprocess.run([sys.executable, str(LADDER / "session_budget.py"), "--pretooluse"],
                            input=json.dumps(payload), capture_output=True, text=True, timeout=60)
         return not r.stdout.strip(), r.stdout

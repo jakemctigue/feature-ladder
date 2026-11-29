@@ -1,5 +1,5 @@
 ---
-description: Ask the project's Hindsight memory what it knows about a topic (decisions, conventions, pitfalls) without starting a feature run. Usage - /feature-ladder:recall <topic> [-- <files>]
+description: Ask the project's Hindsight memory what it knows about a topic (decisions, conventions, pitfalls) without starting a feature run. Usage - /model-router:recall <topic> [-- <files>]
 argument-hint: "<topic> [-- <files>]"
 ---
 
@@ -13,7 +13,7 @@ Query Hindsight memory for: $ARGUMENTS
    bank (scoped to the project's tags, untagged memories excluded, at most
    1000 tokens) and keeps only the facts that bear on the topic.
 2. If it prints `mcp_fallback` (the script could not reach Hindsight), call
-   `mcp__plugin_feature-ladder_hindsight__recall` once with exactly those
+   `mcp__plugin_model-router_hindsight__recall` once with exactly those
    arguments, save the result to `.feature-ladder/recall-topic.json`, and run
    the same command again with `--from .feature-ladder/recall-topic.json`
    instead of `--out`.

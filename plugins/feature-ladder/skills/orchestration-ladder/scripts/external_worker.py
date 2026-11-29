@@ -64,7 +64,7 @@ Configuration, merged in this order (later wins):
       set it per command, nothing here ever saves it):
       the cheap tier moves to Silk Compute (SILK below, adjusted by a "silk"
       block in providers.json). Never a saved default: only runs started with
-      /feature-ladder:feature ... --no-bs, and Claude app features the user
+      /model-router:feature ... --no-bs, and Claude app features the user
       asked to run with --no-bs, use it.
   env FEATURE_LADDER_WORKERS=openrouter|claude, FEATURE_LADDER_WORKER_MODEL=<id>
 
@@ -194,6 +194,7 @@ EXTERNAL_RUNGS = {"mechanic", "implementer", "evidence-collector"}  # never seni
 # would be denied during a run anyway, and a second recall only spends turns).
 TOOLS = "Bash,Read,Edit,Write,MultiEdit,Glob,Grep"
 DISALLOWED = ("Agent,Task,Skill,WebSearch,WebFetch,NotebookEdit,"
+              "mcp__plugin_model-router_hindsight__recall,mcp__plugin_model-router_hindsight__retain,"
               "mcp__plugin_feature-ladder_hindsight__recall,mcp__plugin_feature-ladder_hindsight__retain")
 # The evidence collector reads and searches; it never edits. A session on a
 # third-party endpoint may not offer WebSearch (an Anthropic server tool) or
@@ -201,6 +202,7 @@ DISALLOWED = ("Agent,Task,Skill,WebSearch,WebFetch,NotebookEdit,"
 READ_ONLY_RUNGS = {"evidence-collector"}
 TOOLS_READ_ONLY = "Bash,Read,Glob,Grep,WebFetch,WebSearch"
 DISALLOWED_READ_ONLY = ("Agent,Task,Skill,Edit,Write,MultiEdit,NotebookEdit,"
+                        "mcp__plugin_model-router_hindsight__recall,mcp__plugin_model-router_hindsight__retain,"
                         "mcp__plugin_feature-ladder_hindsight__recall,mcp__plugin_feature-ladder_hindsight__retain")
 # The child's own words when OpenRouter turned the request away: nothing ran, so the
 # card should fall back to a subagent (exit 3) instead of being reported as an error.

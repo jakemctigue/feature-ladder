@@ -5,7 +5,7 @@ model: sonnet
 effort: medium
 color: green
 skills:
-  - feature-ladder:worker-contract
+  - model-router:worker-contract
 maxTurns: 40
 tools:
   - Read

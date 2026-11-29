@@ -28,7 +28,7 @@ exactly; a hook denies a Fable coordinator the user did not pick.
 
 ```
 Agent(
-  subagent_type="feature-ladder:coordinator",
+  subagent_type="model-router:coordinator",
   model="<orchestrator.model from the intake: fable | opus>",
   effort="<orchestrator.effort from the intake: medium | xhigh>",
   name="feature-coordinator",

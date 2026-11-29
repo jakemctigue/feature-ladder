@@ -15,7 +15,7 @@ sys.path.insert(0, str(LADDER))
 
 import session_summary as ss  # noqa: E402
 
-CLAUDE = {"task": "T1", "rung": "implementer", "agent": "feature-ladder:implementer",
+CLAUDE = {"task": "T1", "rung": "implementer", "agent": "model-router:implementer",
           "model": "claude-sonnet-5-5", "turns": 4, "input": 1000, "cache_read": 8000,
           "cache_write": 2000, "output": 500, "total": 11500, "at": "2026-11-29T10:00:00+00:00"}
 OPENROUTER = {"task": "T2", "rung": "implementer", "agent": "implementer (openrouter)",

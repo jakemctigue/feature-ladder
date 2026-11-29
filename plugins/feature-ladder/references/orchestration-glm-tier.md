@@ -8,7 +8,7 @@ the same tools and audit hook, billed to OpenRouter credits instead of the
 Claude plan. It is on by default (`workers: auto`) whenever the Claude CLI and
 an OpenRouter key (env `OPENROUTER_API_KEY`, or the Secret Manager secret of
 that name through gcloud) are present; otherwise `intake.py card` prints a
-subagent runner and says why. `/feature-ladder:workers jev` switches the
+subagent runner and says why. `/model-router:workers jev` switches the
 cheap tier to `typesafe/jev-router`; `claude` turns it off. Configuration:
 `~/.claude/feature-ladder/providers.json`.
 

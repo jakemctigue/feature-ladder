@@ -10,4 +10,4 @@ recall. No `retain` during a run: the coordinator queues `[kind] fact` lines
 with `session_budget.py remember`, the memory gate refuses summaries and
 vague lines, and the queue is written by `memory_gate.py flush` (no model)
 when the session ends, when the next one starts, or at
-`/feature-ladder:wrap`. Details: hindsight-memory skill.
+`/model-router:wrap`. Details: hindsight-memory skill.
