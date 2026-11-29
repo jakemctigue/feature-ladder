@@ -56,6 +56,14 @@ BILLING_PAGE = "the Billing page of Hindsight Cloud"
 PROVIDERS = (("(openrouter)", "OpenRouter"), ("(openclaude)", "OpenRouter"), ("(silk)", "Silk"),
              ("(claude plan)", "Claude plan"))
 
+# The price-weighted cost of a thread (the success metric read from the ledger):
+# cache reads are nearly free, cache writes cost a premium, output tokens the most.
+WEIGHTS = {"input": 1, "cache_read": 0.1, "cache_write": 1.25, "output": 5}
+# Turns a thread of each size may spend: the coordinator and everyone it spawns.
+TURN_BUDGET = {"coordinator": {"S": 12, "M": 20, "L": 24}, "worker": {"S": 20, "M": 30, "L": 40}}
+SIZES = ("S", "M", "L")
+BANDS = ("0-3", "4-6", "7-10", "11-14", "15+", "unscored")
+
 
 def billed_to(entry):
     agent = str(entry.get("agent") or "").lower()
@@ -115,6 +123,58 @@ def ledger_rows(root, slug=None, since=None, everything=False):
                 rows.append(e)
     rows.sort(key=lambda e: str(e.get("at") or ""))
     return rows, list(dict.fromkeys(e.get("slug") for e in rows if e.get("slug")))
+
+
+def _history_lines(root):
+    """The verify.py run history (.feature-ladder/evidence/history.jsonl), oldest first."""
+    return _entries(ladder_state.state_dir(root) / "evidence" / "history.jsonl")
+
+
+def _thread_size(slug, history):
+    """The size of the latest history line with this slug; None without a slug or a sized line."""
+    if not slug:
+        return None
+    for e in reversed(history):
+        if e.get("slug") == slug and e.get("size") in SIZES:
+            return e.get("size")
+    return None
+
+
+def _turn_budget(rung, size):
+    """The turn budget for this rung and size, or None when the size is unknown."""
+    return TURN_BUDGET["coordinator" if rung == "coordinator" else "worker"].get(size)
+
+
+def _band(score):
+    if not isinstance(score, int) or isinstance(score, bool):
+        return "unscored"
+    return "0-3" if score <= 3 else "4-6" if score <= 6 else "7-10" if score <= 10 \
+        else "11-14" if score <= 14 else "15+"
+
+
+def acceptance(root, slug=None, since=None, everything=False):
+    """First-pass acceptance per score band over the history lines in the same
+    scope as the ledger rows: per band, how many distinct (slug, task) cards ran
+    and how many of them passed on their attempt-1 line. A card's band comes from
+    the latest score any of its lines recorded."""
+    groups = {}
+    for e in _history_lines(root):
+        if slug:
+            if e.get("slug") != slug:
+                continue
+        elif not everything and since is not None and str(e.get("at") or "") < since:
+            continue
+        groups.setdefault((e.get("slug"), e.get("task")), []).append(e)
+    out = {b: {"cards": 0, "first_pass": 0} for b in BANDS}
+    for lines in groups.values():
+        score = next((l.get("score") for l in reversed(lines)
+                      if isinstance(l.get("score"), int) and not isinstance(l.get("score"), bool)), None)
+        b = out[_band(score)]
+        b["cards"] += 1
+        first = next((l for l in lines if l.get("attempt") == 1), None)
+        if first is not None and first.get("verdict") == "passed":
+            b["first_pass"] += 1
+    return out
 
 
 def conversation_thread(session_id):
@@ -216,13 +276,27 @@ def build(cwd, slug=None, everything=False, offline=False):
         me = conversation_thread(sess.get("session_id"))
         if me:
             rows = [me] + rows
+    history = _history_lines(root)
+    run_slug = run.get("slug") if isinstance(run.get("slug"), str) else None
+    budget = run.get("budget")
+    run_size = budget.get("size") if isinstance(budget, dict) and budget.get("size") in SIZES else None
     for e in rows:
         c = thread_cost(e, catalogue)
+        turns = int(e.get("turns") or 0)
+        c_in, c_read, c_write = (int(e.get(k) or 0) for k in ("input", "cache_read", "cache_write"))
+        size = _thread_size(e.get("slug"), history)
+        if size is None and e.get("slug") and e.get("slug") == run_slug:
+            size = run_size  # no history line for this slug: run.json's own size
         threads.append({"thread": str(e.get("task") or "-"), "feature": e.get("slug"), "rung": e.get("rung") or "?",
                         "agent": e.get("agent"), "model": e.get("model") or "?", "billed_to": billed_to(e),
-                        "turns": int(e.get("turns") or 0), "seconds": e.get("seconds"),
-                        "input": int(e.get("input") or 0) + int(e.get("cache_read") or 0) + int(e.get("cache_write") or 0),
-                        "output": int(e.get("output") or 0), "cost_usd": c["usd"], "cost_basis": c["basis"]})
+                        "turns": turns, "seconds": e.get("seconds"),
+                        "input": c_in + c_read + c_write,
+                        "output": int(e.get("output") or 0), "cost_usd": c["usd"], "cost_basis": c["basis"],
+                        "ctx_per_turn": int(c_read / turns) if turns else None,
+                        "write_share": round(c_write / (c_read + c_write + c_in), 3) if c_read + c_write + c_in else None,
+                        "turn_budget": _turn_budget(e.get("rung") or "?", size),
+                        "weighted": int(c_in * WEIGHTS["input"] + c_read * WEIGHTS["cache_read"]
+                                        + c_write * WEIGHTS["cache_write"] + int(e.get("output") or 0) * WEIGHTS["output"])})
     totals = {}
     for t in threads:
         s = totals.setdefault(t["billed_to"], {"threads": 0, "usd": 0.0, "estimated_usd": 0.0, "unknown": 0})
@@ -236,11 +310,17 @@ def build(cwd, slug=None, everything=False, offline=False):
     for s in totals.values():
         s["usd"], s["estimated_usd"] = round(s["usd"], 4), round(s["estimated_usd"], 4)
     spawned = sess.get("spawned") or []
+    features_weighted = {}
+    for t in threads:
+        if t.get("feature"):
+            features_weighted[t["feature"]] = features_weighted.get(t["feature"], 0) + t["weighted"]
     out = {"scope": f"run {slug}" if slug else ("every run" if everything else "this session"),
            "since": since, "features": slugs,
            "subagents": {"used": len(spawned), "max": sess.get("max_agents"), "size": sess.get("size")},
            "orchestrator": (run.get("orchestrator") or {}).get("label") if isinstance(run.get("orchestrator"), dict) else None,
-           "threads": threads, "totals": totals}
+           "threads": threads, "totals": totals,
+           "features_weighted": {k: features_weighted[k] for k in sorted(features_weighted)},
+           "acceptance": acceptance(root, slug=slug, since=since, everything=everything)}
     try:
         import external_worker as ew  # noqa: E402
         cfg = ew.load_config(cwd, no_bs=False)
@@ -288,13 +368,17 @@ def render(s):
             + (f"   Orchestrator: {s['orchestrator']}" if s.get("orchestrator") else "")
             + (f"   Budget level: {s['budget_level']}" if s.get("budget_level") else ""), ""]
     if s["threads"]:
-        head += ["| Thread | Rung | Model | Billed to | Turns | Time | Input | Output | Cost |",
-                 "|---|---|---|---|---|---|---|---|---|"]
+        head += ["| Thread | Rung | Model | Billed to | Turns | Ctx/turn | Write % | Budget | Time | Input | Output | Cost |",
+                 "|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for t in s["threads"]:
             name = t["thread"] if t["thread"] != "-" else (t["agent"] or t["rung"])
             if t.get("feature") and len(s["features"]) > 1:
                 name = f"{t['feature']} / {name}"
+            ctx = "-" if t["ctx_per_turn"] is None else f"{t['ctx_per_turn']:,}"
+            share = "-" if t["write_share"] is None else f"{t['write_share'] * 100:.0f}%"
+            budget = "-" if t["turn_budget"] is None else f"{t['turns']}/{t['turn_budget']}"
             head.append(f"| {name} | {t['rung']} | {t['model']} | {t['billed_to']} | {t['turns']} | "
+                        f"{ctx} | {share} | {budget} | "
                         f"{'-' if t['seconds'] is None else str(t['seconds']) + 's'} | {t['input']:,} | {t['output']:,} | "
                         f"{_cost_cell(t)} |")
         head.append("")
@@ -310,6 +394,11 @@ def render(s):
             head.append(line)
     else:
         head.append("No thread is on the ledger for this scope (no subagent or external worker has finished).")
+    for fslug, n in (s.get("features_weighted") or {}).items():
+        head.append(f"Weighted tokens: {fslug} {n:,}")
+    bands = [f"{b} {a['first_pass']}/{a['cards']}" for b, a in (s.get("acceptance") or {}).items() if a.get("cards")]
+    if bands:
+        head.append("First-pass acceptance: " + ", ".join(bands))
     head.append("")
     o = s.get("openrouter") or {}
     if o.get("session_charged_usd") is not None:
