@@ -13,6 +13,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import prompt_files as pf  # noqa: E402  (the prompt cores and their references)
+
 PLUGIN = Path(__file__).resolve().parents[1]
 REPO = PLUGIN.parents[1]
 sys.path.insert(0, str(PLUGIN / "skills" / "complexity-router" / "scripts"))
@@ -83,10 +85,9 @@ class Wiring(unittest.TestCase):
     def test_the_guide_the_command_and_the_app_skill_name_the_pass(self):
         self.assertIn("4b. Unconventional pass", brainstorm.GUIDE)
         self.assertIn("unconventional-thinking", brainstorm.GUIDE)
-        for f in (PLUGIN / "commands" / "feature.md", REPO / "claude-app" / "model-ladder-router" / "SKILL.md"):
-            text = f.read_text(encoding="utf-8")
-            self.assertIn("unconventional-thinking", text, f.name)
-            self.assertIn("Unconventional:", text, f.name)
+        for name, text in (("feature.md", pf.with_refs(PLUGIN / "commands" / "feature.md")), ("references", pf.all_refs())):
+            self.assertIn("unconventional-thinking", text, name)
+            self.assertIn("Unconventional:", text, name)
 
 
 if __name__ == "__main__":

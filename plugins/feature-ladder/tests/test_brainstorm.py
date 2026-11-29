@@ -21,6 +21,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import prompt_files as pf  # noqa: E402  (the prompt cores and their references)
+
 PLUGIN = Path(__file__).resolve().parents[1]
 REPO = PLUGIN.parents[1]
 ROUTER = PLUGIN / "skills" / "complexity-router" / "scripts"
@@ -474,17 +476,17 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("{{", r.stdout)
 
     def test_the_switch_is_documented_on_both_surfaces(self):
-        feature = self.read("plugins", "feature-ladder", "commands", "feature.md")
+        feature = pf.with_refs(pf.PLUGIN / "commands" / "feature.md")
         self.assertIn("| `--brainstorm` |", feature)
         self.assertIn("[--brainstorm]", feature.split("---")[1])
         self.assertIn("## 0b. Brainstorm (only with `--brainstorm` or `--from-brainstorm`)", feature)
         self.assertIn("Mode: brainstorm", self.read("plugins", "feature-ladder", "agents", "scoper.md"))
-        app = self.read("claude-app", "model-ladder-router", "SKILL.md")
-        self.assertIn("complexity-router/scripts/brainstorm.py", app.split("for f in ")[1].split("; do")[0])
+        app = pf.all_refs()  # the retired app skill's brainstorm rules now live in references/
+        self.assertIn("complexity-router/scripts/brainstorm.py", app)
         self.assertIn("`B guide`", app)
 
     def test_the_brainstorm_adds_no_agent_beyond_the_scout(self):
-        feature = self.read("plugins", "feature-ladder", "commands", "feature.md")
+        feature = (pf.REFS / "brainstorm.md").read_text(encoding="utf-8")  # section 0b moved here
         section = feature.split("## 0b. Brainstorm")[1].split("\n## 1. ")[0]
         agents = set(re.findall(r'subagent_type="feature-ladder:([a-z-]+)"', section))
         self.assertEqual(agents, {"scoper"})

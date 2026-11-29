@@ -20,6 +20,8 @@ import sys
 import unittest
 from pathlib import Path
 
+import prompt_files as pf  # noqa: E402  (the prompt cores and their references)
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 PLUGIN = HERE.parent
@@ -301,12 +303,12 @@ class Wiring(unittest.TestCase):
         return REPO.joinpath(*parts).read_text(encoding="utf-8")
 
     def test_the_feature_command_takes_a_concluded_brainstorm(self):
-        feature = self.read("plugins", "feature-ladder", "commands", "feature.md")
+        feature = pf.with_refs(pf.PLUGIN / "commands" / "feature.md")
         self.assertIn("| `--from-brainstorm", feature)
         self.assertIn("[--from-brainstorm", feature.split("---")[1])
         for step in ("B followup", "B refine", "B remember", "--from-brainstorm"):
             self.assertIn(step, feature)
-        app = self.read("claude-app", "model-ladder-router", "SKILL.md")
+        app = pf.all_refs()
         for step in ("B followup", "B refine", "B remember", "--from-brainstorm"):
             self.assertIn(step, app)
 

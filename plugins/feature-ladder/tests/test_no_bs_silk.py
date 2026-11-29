@@ -24,6 +24,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import prompt_files as pf  # noqa: E402  (the prompt cores and their references)
+
 PLUGIN = Path(__file__).resolve().parents[1]
 SCRIPTS = PLUGIN / "skills" / "orchestration-ladder" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -407,7 +409,7 @@ class Docs(Temp):
         self.assertIn("FEATURE_LADDER_NO_BS", workers)
 
     def test_the_claude_app_module_has_the_switch(self):
-        app = (PLUGIN.parents[1] / "claude-app" / "model-ladder-router" / "SKILL.md").read_text(encoding="utf-8")
+        app = pf.all_refs()
         self.assertIn("intake.py card --no-bs", app)
         self.assertIn('"switches": ["no_bs"]', app)
         self.assertIn("SILK_API_KEY", app)
@@ -416,7 +418,7 @@ class Docs(Temp):
 
     def test_the_app_dispatches_by_runner_kind_not_provider(self):
         # A --no-bs card scoring 7-14 keeps provider "claude" but runs external on Kimi.
-        app = (PLUGIN.parents[1] / "claude-app" / "model-ladder-router" / "SKILL.md").read_text(encoding="utf-8")
+        app = pf.all_refs()
         self.assertNotIn("When the route's `provider` is `glm` and `runner.kind`", app)
         self.assertIn("When the route's `runner.kind` is `external`", app)
 

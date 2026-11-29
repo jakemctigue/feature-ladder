@@ -17,6 +17,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+import prompt_files as pf  # noqa: E402  (the prompt cores and their references)
+
 PLUGIN = Path(__file__).resolve().parents[1]
 REPO = PLUGIN.parents[1]
 HM = PLUGIN / "skills" / "hindsight-memory" / "scripts"
@@ -368,17 +370,18 @@ class EveryMode(unittest.TestCase):
                       ("plugins", "feature-ladder", "commands", "research.md"),
                       ("plugins", "feature-ladder", "commands", "recall.md"),
                       ("plugins", "feature-ladder", "commands", "feature.md"),
-                      ("claude-app", "model-ladder-router", "SKILL.md")):
+                      ("plugins", "feature-ladder", "references", "no-hooks.md")):
             with self.subTest(parts[-1]):
-                self.assertIn("recall.py", self.read(*parts))
+                self.assertIn("recall.py", pf.with_refs(REPO.joinpath(*parts)))
         guide = subprocess.run([sys.executable, str(PLUGIN / "skills" / "complexity-router" / "scripts" / "brainstorm.py"),
                                 "guide"], capture_output=True, text=True, encoding="utf-8", timeout=60).stdout
         self.assertIn(str((HM / "recall.py").resolve()), guide)
         self.assertTrue((HM / "recall.py").resolve().is_file())
 
     def test_the_app_fetches_recall_py(self):
-        app = self.read("claude-app", "model-ladder-router", "SKILL.md")
-        self.assertIn("hindsight-memory/scripts/recall.py", app.split("for f in ")[1].split("; do")[0])
+        # The app skill's download loop is gone: the plugin ships recall.py and the no-hooks reference runs it.
+        self.assertTrue((HM / "recall.py").is_file())
+        self.assertIn("recall.py", pf.read(pf.REFS / "no-hooks.md"))
 
     def test_glm_children_get_no_hindsight_tools(self):
         self.assertNotIn("hindsight", ew.TOOLS)
